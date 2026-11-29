@@ -16,6 +16,8 @@ typedef struct {
     GtkWidget *lucchetto, *titolo, *testo, *motivo, *pulsante;
     GtkWidget *connessione;   /* schermata della prima connessione (NULL se il pezzo manca) */
     bool collegato_in_sessione; /* in questa esecuzione c'e' stato un collegamento */
+    void (*annulla)(void *utente); /* funzione di annullamento data alla scheda (NULL = nessuna) */
+    void *annulla_utente;
     guint id_ascolto;
     PhServizi *servizi;
 } Velo;
@@ -94,6 +96,27 @@ static void su_riconnetti(GtkButton *b, gpointer p)
     (void)b;
     Velo *v = p;
     ph_srv_riconnetti_ora(v->servizi);
+}
+
+void ph_velo_imposta_annulla(PhShell *sh, void (*annulla)(void *utente), void *utente)
+{
+    Velo *v = g_object_get_data(G_OBJECT(ph_shell_radice(sh)), "ph-ossatura-velo");
+    if (v == NULL)
+        return;
+    v->annulla = annulla; /* ricordata anche senza la scheda: la prova la legge */
+    v->annulla_utente = utente;
+#if PH_SHELL_HA_CONNESSIONE
+    if (v->connessione != NULL)
+        ph_connessione_imposta_annulla(v->connessione, annulla, utente);
+#endif
+}
+
+bool ph_velo_annulla_data(PhShell *sh, void (**annulla)(void *utente), void **utente)
+{
+    Velo *v = g_object_get_data(G_OBJECT(ph_shell_radice(sh)), "ph-ossatura-velo");
+    *annulla = v != NULL ? v->annulla : NULL;
+    *utente = v != NULL ? v->annulla_utente : NULL;
+    return *annulla != NULL;
 }
 
 void ph_velo_installa(PhShell *sh)

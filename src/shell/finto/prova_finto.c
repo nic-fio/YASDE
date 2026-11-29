@@ -2121,8 +2121,8 @@ int main(int argc, char **argv)
         GThread *th = g_thread_new("lettura", leggi, &l);
         CONTROLLA(aspetta(almeno, &l, 3000));
         CONTROLLA(misure_dichiarate >= 1);
-        ph_srv_flusso_tocco(l.f, 400, 240, PH_SRV_TOCCO_GIU, 10, 10, 1);
-        ph_srv_flusso_tocco(l.f, 400, 240, PH_SRV_TOCCO_SU, 10, 10, 0);
+        ph_srv_flusso_tocco(l.f, 400, 240, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
+        ph_srv_flusso_tocco(l.f, 400, 240, PH_SRV_TOCCO_SU, 10, 10, 0, 0);
         ph_srv_flusso_ridimensiona(l.f, 480, 320);
         CONTROLLA(aspetta(misura_480, &l, 3000));
         /* Densita' (modalita' tablet): all'apertura quella del telefono (420);

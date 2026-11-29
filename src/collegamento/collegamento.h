@@ -214,6 +214,38 @@ typedef struct {
                                   wireless si riapre allo sblocco (3000) */
     int controllo_ms;          /* periodo del controllo di vita e di blocco (500) */
     int attesa_prestiti_ms;    /* attesa dei prestiti alla caduta (3000) */
+    /* Aggiunti in coda il 29 nov 2026 (YASDE 2.4, menu dei telefoni; chi riempie
+     * con ph_col_opzioni_predefinite li ha a NULL/false = comportamento di sempre).
+     *
+     * seriale_voluto (copiato, come jar_locale): il collegamento vale SOLO per
+     * quel telefono, dal primo tentativo: parte dal suo ultimo indirizzo in
+     * telefoni.toml e nella scoperta accetta solo lui (stessa regola del
+     * ricollegamento: uno diverso allo stesso indirizzo si scarta). Se non lo
+     * trova resta in CERCO e riprova; se il telefono non riconosce piu' la
+     * chiave si arriva a NON_ABBINATO come sempre. Seriale non presente in
+     * telefoni.toml: si cerca solo con la scoperta. Stringa vuota = NULL.
+     *
+     * telefono_nuovo («collega un altro telefono»): i telefoni gia' in
+     * telefoni.toml NON si collegano (ne' dal loro ultimo indirizzo ne' se la
+     * scoperta li trova: un candidato che risulta gia' noto si scarta SENZA
+     * avviare il componente, lasciandolo com'e'). Se nessun telefono nuovo si
+     * collega si arriva a NON_ABBINATO e si aspetta ph_col_abbina, come alla
+     * prima installazione; ad abbinamento riuscito ci si collega al telefono
+     * appena abbinato (che da quel momento e' l'unico accettato). Se il
+     * telefono abbinato risulta uno gia' noto vale lo stesso: e' quello scelto
+     * dall'utente. Con telefono_nuovo vero seriale_voluto si ignora.
+     * Il telefono appena abbinato si riconosce dall'indirizzo del servizio di
+     * abbinamento (confronto numerico; un nome non numerico si confronta
+     * com'e'). ECCEZIONE: se una scoperta riuscita non mostra nessun telefono
+     * a quell'indirizzo (per esempio abbinato scrivendo un IPv6 mentre la
+     * scoperta da' l'IPv4), per quel giro vale di nuovo la regola «solo
+     * telefoni nuovi»: ci si collega a un telefono nuovo se c'e', e con soli
+     * noti si torna a NON_ABBINATO; mai un CERCO senza fine, mai il componente
+     * su un noto per sbaglio. Se telefoni.toml non si riesce a leggere, in
+     * questo modo non si prova nessun candidato (si resta in CERCO).
+     * seriale_voluto lungo PH_CFG_LUN_SERIALE o piu': ph_col_avvia torna NULL. */
+    const char *seriale_voluto;
+    bool telefono_nuovo;
 } PhColOpzioni;
 
 typedef struct PhCollegamento PhCollegamento;

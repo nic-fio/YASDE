@@ -84,6 +84,10 @@ typedef struct {
     int telefoni_trovati;   /* quanti telefoni ha visto la scoperta all'ultima scelta (0 = non usata) */
     bool scelta_arbitraria; /* piu' d'uno, nessuno conosciuto: il collegamento ha preso il primo */
     int telefoni_noti;      /* telefoni gia' collegati in passato (telefoni.toml): 0 = mai */
+    /* Aggiunto in coda il 29 nov 2026 (YASDE 2.4): l'utente ha scelto «collega
+     * un altro telefono»: il collegamento ignora i telefoni gia' noti e aspetta
+     * un telefono nuovo. La scheda di connessione lo dice e offre «Annulla». */
+    bool telefono_nuovo;
 } PhSrvCollegamento;
 
 typedef enum {
@@ -378,15 +382,27 @@ void ph_srv_flusso_ridimensiona(PhSrvFlusso *f, int larghezza, int altezza);
  * l'evento viene scartato. Coordinate gia' nello spazio del video, intere,
  * 0 <= x < video_w. Valori fuori misura: l'evento si scarta qui. */
 enum { PH_SRV_TOCCO_GIU = 0, PH_SRV_TOCCO_MUOVI = 1, PH_SRV_TOCCO_SU = 2, PH_SRV_TOCCO_ANNULLA = 3 };
+/* pulsanti: bit 0 sinistro, 1 destro, 2 centrale, piu' PH_SRV_TOCCO_DA_MOUSE
+ * quando il gesto nasce da un mouse o da un touchpad (senza, il sinistro e' un
+ * dito: touchscreen del PC). meta = KeyEvent.META_* al momento dell'evento
+ * (Maiusc/Ctrl/Alt): vale per tocco, rotella e puntatore. */
+#define PH_SRV_TOCCO_DA_MOUSE 0x80u
 void ph_srv_flusso_tocco(PhSrvFlusso *f, int video_w, int video_h, int azione, int x, int y,
-                         unsigned pulsanti);
+                         unsigned pulsanti, unsigned meta);
+/* Il mouse si muove sul contenuto senza pulsanti premuti (MUOVE) o lo lascia
+ * (ESCE; x, y = ultimo punto noto). I MUOVE in eccesso si possono scartare
+ * (conta l'ultimo), un ESCE mai. In pausa non si manda nulla. */
+enum { PH_SRV_PUNTATORE_MUOVE = 0, PH_SRV_PUNTATORE_ESCE = 1 };
+void ph_srv_flusso_puntatore(PhSrvFlusso *f, int video_w, int video_h, int azione, int x, int y,
+                             unsigned meta);
 /* orizzontale/verticale in 120esimi di scatto (uno scatto = 120), come il
  * protocollo e superficie.h. */
 void ph_srv_flusso_rotella(PhSrvFlusso *f, int video_w, int video_h, int x, int y,
-                           int orizzontale, int verticale);
+                           int orizzontale, int verticale, unsigned meta);
 /* codice = KeyEvent.KEYCODE_* di Android, meta = KeyEvent.META_* (la
- * traduzione dai tasti del PC e' della finestra). */
-void ph_srv_flusso_tasto(PhSrvFlusso *f, bool giu, unsigned codice, unsigned meta);
+ * traduzione dai tasti del PC e' della finestra). scancode = posizione fisica
+ * del tasto (codice Linux KEY_*, cioe' il keycode di GDK meno 8), 0 = non nota. */
+void ph_srv_flusso_tasto(PhSrvFlusso *f, bool giu, unsigned codice, unsigned meta, unsigned scancode);
 /* Testo (anche non ASCII: il backend usa "incolla" se serve, 4.10). */
 void ph_srv_flusso_testo(PhSrvFlusso *f, const char *testo);
 void ph_srv_flusso_indietro(PhSrvFlusso *f);

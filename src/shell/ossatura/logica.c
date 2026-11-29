@@ -289,3 +289,69 @@ bool ph_ossatura_pannello_da_stato(const unsigned char *corpo, size_t n, PhSrvTe
     return true;
 }
 #endif
+
+/* ---- Menu dei telefoni --------------------------------------------------- */
+/* Caratteri che non devono arrivare a uno schermo da un nome ostile: controllo C0 e C1, i
+ * separatori di riga U+2028/2029 e quelli di direzione del testo (U+202A-202E, U+2066-2069),
+ * che potrebbero rovesciare il testo vicino. */
+static bool carattere_vietato(gunichar c)
+{
+    return c < 0x20 || c == 0x7f || (c >= 0x80 && c <= 0x9f) || c == 0x2028 || c == 0x2029 ||
+           (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+}
+
+/* Nome per lo schermo: UTF-8 valido, niente caratteri vietati, e sempre dentro cap (terminatore
+ * compreso) tagliato a un CONFINE DI CARATTERE (il nome viene dal telefono: dato ostile). */
+static void nome_pulito(const char *nome, const char *nome_vuoto, char *out, size_t cap)
+{
+    char *v = g_utf8_make_valid(nome != NULL ? nome : "", -1);
+    GString *g = g_string_new(NULL);
+    for (const char *p = v; *p != '\0'; p = g_utf8_next_char(p)) {
+        gunichar c = g_utf8_get_char(p);
+        g_string_append_unichar(g, carattere_vietato(c) ? ' ' : c);
+    }
+    g_free(v);
+    g_strstrip(g->str);
+    const char *src = g->str[0] != '\0' ? g->str : (nome_vuoto != NULL ? nome_vuoto : "");
+    size_t usati = 0;
+    for (const char *p = src; *p != '\0'; p = g_utf8_next_char(p)) {
+        size_t n = (size_t)(g_utf8_next_char(p) - p);
+        if (usati + n + 1 > cap)
+            break;
+        memcpy(out + usati, p, n);
+        usati += n;
+    }
+    if (cap > 0)
+        out[usati] = '\0';
+    g_string_free(g, TRUE);
+}
+
+void ph_ossatura_menu_telefoni(const PhCfgTelefoni *t, const char *attivo, bool modo_altro,
+                               const char *nome_vuoto, PhMenuTelefoni *m)
+{
+    m->n = 0;
+    m->altro_attiva = false;
+    if (t == NULL)
+        return;
+    char base[PH_CFG_MAX_TELEFONI][PH_CFG_LUN_NOME * 2];
+    for (size_t i = 0; i < t->n && m->n < PH_CFG_MAX_TELEFONI; i++) {
+        PhVoceTelefono *v = &m->voci[m->n];
+        nome_pulito(t->voci[i].nome, nome_vuoto, base[m->n], sizeof base[m->n]);
+        /* Quante voci prima di questa hanno lo stesso nome: il secondo prende (2). */
+        int uguali = 0;
+        for (size_t j = 0; j < m->n; j++) {
+            if (strcmp(base[j], base[m->n]) == 0)
+                uguali++;
+        }
+        if (uguali == 0)
+            g_strlcpy(v->etichetta, base[m->n], sizeof v->etichetta);
+        else
+            g_snprintf(v->etichetta, sizeof v->etichetta, "%s (%d)", base[m->n], uguali + 1);
+        v->attivo = !modo_altro && attivo != NULL && attivo[0] != '\0' &&
+                    strcmp(attivo, t->voci[i].seriale) == 0;
+        v->indice = i;
+        m->n++;
+    }
+    /* Senza telefoni abbinati la scheda e' gia' quella della prima installazione. */
+    m->altro_attiva = m->n > 0 && !modo_altro;
+}

@@ -54,7 +54,62 @@ static void prova_tasti(void)
     CHECK(ph_fa_tasto_android(GDK_KEY_Page_Down) == 93);
     CHECK(ph_fa_tasto_android(GDK_KEY_F1) == 131);
     CHECK(ph_fa_tasto_android(GDK_KEY_F12) == 142);
-    CHECK(ph_fa_tasto_android(GDK_KEY_Shift_L) == 0);
+    /* Versione 4: Maiusc, Ctrl e Alt sono tasti, destri e sinistri. */
+    CHECK(ph_fa_tasto_android(GDK_KEY_Shift_L) == 59);
+    CHECK(ph_fa_tasto_android(GDK_KEY_Shift_R) == 60);
+    CHECK(ph_fa_tasto_android(GDK_KEY_Control_L) == 113);
+    CHECK(ph_fa_tasto_android(GDK_KEY_Control_R) == 114);
+    CHECK(ph_fa_tasto_android(GDK_KEY_Alt_L) == 57);
+    CHECK(ph_fa_tasto_android(GDK_KEY_Alt_R) == 58);
+    CHECK(ph_fa_tasto_android(GDK_KEY_ISO_Level3_Shift) == 0);
+    CHECK(ph_fa_meta_modificatore(59) == 1 && ph_fa_meta_modificatore(60) == 1);
+    CHECK(ph_fa_meta_modificatore(57) == 2 && ph_fa_meta_modificatore(58) == 2);
+    CHECK(ph_fa_meta_modificatore(113) == 0x1000 && ph_fa_meta_modificatore(114) == 0x1000);
+    CHECK(ph_fa_meta_modificatore(29) == 0 && ph_fa_meta_modificatore(0) == 0);
+
+    /* Posizione fisica: keycode GDK meno 8, 0 se < 8. */
+    CHECK(ph_fa_scancode(38) == 30 && ph_fa_scancode(8) == 0 && ph_fa_scancode(7) == 0 && ph_fa_scancode(0) == 0);
+
+    /* Tabella US. */
+    CHECK(ph_fa_carattere_us(30, false) == 'a' && ph_fa_carattere_us(30, true) == 'A');
+    CHECK(ph_fa_carattere_us(2, false) == '1' && ph_fa_carattere_us(2, true) == '!');
+    CHECK(ph_fa_carattere_us(11, false) == '0' && ph_fa_carattere_us(11, true) == ')');
+    CHECK(ph_fa_carattere_us(50, false) == 'm' && ph_fa_carattere_us(16, true) == 'Q');
+    CHECK(ph_fa_carattere_us(57, false) == 0 && ph_fa_carattere_us(0, false) == 0); /* spazio, nulla */
+    {
+        unsigned an = 99, sc = 99;
+        /* 'a' (keycode 38): tasto A, posizione 30 */
+        CHECK(ph_fa_tasto_posizionale(38, GDK_KEY_a, 0, &an, &sc) && an == 29 && sc == 30);
+        CHECK(ph_fa_tasto_posizionale(38, GDK_KEY_A, GDK_SHIFT_MASK, &an, &sc) && an == 29 && sc == 30);
+        /* Maiusc + 1 = '!': KEYCODE_1 (8) */
+        CHECK(ph_fa_tasto_posizionale(10, GDK_KEY_exclam, GDK_SHIFT_MASK, &an, &sc) && an == 8 && sc == 2);
+        CHECK(ph_fa_tasto_posizionale(19, GDK_KEY_0, 0, &an, &sc) && an == 7 && sc == 11);
+        /* Altra tastiera: in posizione 'q' esce 'a' (AZERTY) -> testo */
+        CHECK(!ph_fa_tasto_posizionale(24, GDK_KEY_a, 0, &an, &sc));
+        /* Blocco maiuscole: 'A' senza Maiusc -> testo */
+        CHECK(!ph_fa_tasto_posizionale(38, GDK_KEY_A, GDK_LOCK_MASK, &an, &sc));
+        /* Tasto morto, accentata, punteggiatura, spazio: testo o tasto di prima */
+        CHECK(!ph_fa_tasto_posizionale(38, GDK_KEY_dead_acute, 0, &an, &sc));
+        CHECK(!ph_fa_tasto_posizionale(38, GDK_KEY_eacute, 0, &an, &sc));
+        CHECK(!ph_fa_tasto_posizionale(61, GDK_KEY_space, 0, &an, &sc));
+        CHECK(!ph_fa_tasto_posizionale(59, GDK_KEY_period, 0, &an, &sc));
+        /* Ctrl, Alt, Super: percorso delle scorciatoie */
+        CHECK(!ph_fa_tasto_posizionale(38, GDK_KEY_a, GDK_CONTROL_MASK, &an, &sc));
+        CHECK(!ph_fa_tasto_posizionale(38, GDK_KEY_a, GDK_ALT_MASK, &an, &sc));
+        CHECK(!ph_fa_tasto_posizionale(38, GDK_KEY_a, GDK_SUPER_MASK, &an, &sc));
+        /* keycode senza posizione */
+        CHECK(!ph_fa_tasto_posizionale(5, GDK_KEY_a, 0, &an, &sc));
+    }
+
+    /* Mouse o dito: il touchscreen, la penna e l'evento touch restano un dito. */
+    CHECK(ph_fa_da_mouse(GDK_BUTTON_PRIMARY, GDK_SOURCE_MOUSE, false));
+    CHECK(ph_fa_da_mouse(GDK_BUTTON_PRIMARY, GDK_SOURCE_TOUCHPAD, false));
+    CHECK(ph_fa_da_mouse(GDK_BUTTON_SECONDARY, -1, false));
+    CHECK(!ph_fa_da_mouse(0, GDK_SOURCE_TOUCHSCREEN, true));
+    CHECK(!ph_fa_da_mouse(GDK_BUTTON_PRIMARY, GDK_SOURCE_TOUCHSCREEN, false));
+    CHECK(!ph_fa_da_mouse(GDK_BUTTON_PRIMARY, GDK_SOURCE_MOUSE, true));
+    CHECK(!ph_fa_da_mouse(0, GDK_SOURCE_MOUSE, false));
+    CHECK(!ph_fa_da_mouse(GDK_BUTTON_PRIMARY, GDK_SOURCE_PEN, false));
     CHECK(ph_fa_tasto_android(GDK_KEY_eacute) == 0);
 
     CHECK(ph_fa_meta_android(0) == 0);

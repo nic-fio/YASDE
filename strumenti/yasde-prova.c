@@ -424,8 +424,8 @@ static int cmd_video(int argc, char **argv)
         }
         if (tocco && !tocco_fatto && adesso - t0 >= secondi / 2.0) {
             tocco_fatto = true;
-            if (ph_input_tocco(c, ph_video_id(f), vw, vh, PH_TOCCO_GIU, (uint16_t)tx, (uint16_t)ty, 0, &e) != 0 ||
-                ph_input_tocco(c, ph_video_id(f), vw, vh, PH_TOCCO_SU, (uint16_t)tx, (uint16_t)ty, 0, &e) != 0) {
+            if (ph_input_tocco(c, ph_video_id(f), vw, vh, PH_TOCCO_GIU, (uint16_t)tx, (uint16_t)ty, 0, 0, &e) != 0 ||
+                ph_input_tocco(c, ph_video_id(f), vw, vh, PH_TOCCO_SU, (uint16_t)tx, (uint16_t)ty, 0, 0, &e) != 0) {
                 fallisci(&e, "tocco non inviato");
                 uscita = 1;
                 break;

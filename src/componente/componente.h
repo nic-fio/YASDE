@@ -19,7 +19,7 @@
 #include "comune/buffer.h"
 #include "comune/errore.h"
 
-#define PH_PROTOCOLLO_VERSIONE 3
+#define PH_PROTOCOLLO_VERSIONE 4
 
 /* ---- Codifica dei messaggi (parte pura, provata con i byte attesi) -------*/
 enum {
@@ -41,6 +41,7 @@ enum {
     PH_MSG_TESTO = 0x53,
     PH_MSG_INDIETRO = 0x54,
     PH_MSG_PIZZICO = 0x55, /* aggiunto il 23 nov: Ctrl + rotella = zoom (docs/protocollo.md §2.4) */
+    PH_MSG_PUNTATORE = 0x56, /* versione 4: il mouse si muove senza pulsanti premuti */
 };
 
 /* Scrittura di un messaggio dentro un PhBuffer: ph_msg_inizia mette tipo e
@@ -196,12 +197,27 @@ void ph_video_chiudi(PhVideoFlusso *f, bool togli_task);
  * con un altro): e' l'eccezione nota alla regola «nessun lock durante una
  * scrittura in rete». */
 enum { PH_TOCCO_GIU = 0, PH_TOCCO_MUOVI = 1, PH_TOCCO_SU = 2, PH_TOCCO_ANNULLA = 3 };
+/* Versione 4 (docs/protocollo.md §2.4, «Mouse e dito» e «Tasti»):
+ * - pulsanti: bit 0 sinistro, 1 destro, 2 centrale; PH_TOCCO_DA_MOUSE (bit 7)
+ *   dice che il gesto nasce da un mouse: senza, il sinistro e' un dito.
+ * - meta: stato di Maiusc/Ctrl/Alt (KeyEvent.META_*) al momento dell'evento.
+ * - scancode: posizione fisica del tasto (codice Linux KEY_*), 0 = non nota. */
+#define PH_TOCCO_DA_MOUSE 0x80u
 int ph_input_tocco(PhComponente *c, uint32_t id, uint16_t larghezza, uint16_t altezza,
-                   uint8_t azione, uint16_t x, uint16_t y, uint8_t pulsanti, PhErrore *e);
+                   uint8_t azione, uint16_t x, uint16_t y, uint8_t pulsanti, uint32_t meta, PhErrore *e);
 int ph_input_rotella(PhComponente *c, uint32_t id, uint16_t larghezza, uint16_t altezza,
-                     uint16_t x, uint16_t y, int16_t orizzontale, int16_t verticale, PhErrore *e);
+                     uint16_t x, uint16_t y, int16_t orizzontale, int16_t verticale, uint32_t meta,
+                     PhErrore *e);
 int ph_input_tasto(PhComponente *c, uint32_t id, bool giu, uint32_t codice, uint32_t meta,
-                   PhErrore *e);
+                   uint32_t scancode, PhErrore *e);
+/* PUNTATORE (0x56): il mouse si muove sul contenuto senza pulsanti (MUOVE) o
+ * lascia il contenuto (ESCE). Argomenti non validi (azione sconosciuta, misure
+ * 0, x >= larghezza, y >= altezza): -1 senza mandare nulla. Per ESCE x e y
+ * sono l'ultimo punto noto. Il telefono chiude da solo il passaggio prima di
+ * un tocco, in pausa e alla chiusura: un ESCE in piu' non fa danni. */
+enum { PH_PUNTATORE_MUOVE = 0, PH_PUNTATORE_ESCE = 1 };
+int ph_input_puntatore(PhComponente *c, uint32_t id, uint16_t larghezza, uint16_t altezza, uint8_t azione,
+                       uint16_t x, uint16_t y, uint32_t meta, PhErrore *e);
 int ph_input_testo(PhComponente *c, uint32_t id, const char *testo, PhErrore *e);
 int ph_input_indietro(PhComponente *c, uint32_t id, PhErrore *e);
 /* PIZZICO (0x55, docs/protocollo.md §2.4): gesto a due dita generato dal

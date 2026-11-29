@@ -71,7 +71,7 @@ void sv_lavoro(Sv *sv, GThreadPool *pool, SvFn fn, void *dati)
         if (t != NULL)
             g_thread_unref(t);
         else
-            fprintf(stderr, "YASDE 2.3: lavoro perso: memoria o thread finiti\n");
+            fprintf(stderr, "YASDE 2.4: lavoro perso: memoria o thread finiti\n");
     }
 }
 
@@ -130,6 +130,10 @@ static void col_avviso(const PhColAvviso *a, void *utente)
             atomic_store(&sv->telefoni_noti, noti);
     }
     c.telefoni_noti = atomic_load(&sv->telefoni_noti);
+    /* «Collega un altro telefono»: costante per tutta la vita di questi servizi, in OGNI stato
+     * pubblicato (contratto della scheda: un solo stato senza il flag riattiverebbe i comandi
+     * e «Cancel»). Il modo finisce solo col riavvio. */
+    c.telefono_nuovo = sv->telefono_nuovo;
     ph_servizi_pubblica_collegamento(sv->serv, &c);
     if (a->stato == PH_COL_COLLEGATO || a->stato == PH_COL_BLOCCATO)
         sv_manager_invia(sv, SV_MG_SESSIONE);
@@ -176,7 +180,7 @@ static void salva_profilo_lavoro(Sv *sv, void *dati)
     SalvaProfilo *j = dati;
     PhErrore e = {{0}};
     if (ph_cfg_telefono_salva(j->seriale, j->copia, &e) != 0)
-        fprintf(stderr, "YASDE 2.3: profilo del telefono non salvato\n");
+        fprintf(stderr, "YASDE 2.4: profilo del telefono non salvato\n");
     ph_cfg_telefono_libera(j->copia);
     g_free(j);
 }
@@ -202,7 +206,7 @@ static void salva_pref_lavoro(Sv *sv, void *dati)
     PhCfgPreferenze *p = dati;
     PhErrore e = {{0}};
     if (ph_cfg_preferenze_salva(p, &e) != 0)
-        fprintf(stderr, "YASDE 2.3: preferenze non salvate\n");
+        fprintf(stderr, "YASDE 2.4: preferenze non salvate\n");
     free(p);
 }
 
@@ -255,7 +259,7 @@ static void profilo_carica(Sv *sv, const char *seriale)
         if (r == -1)
             ph_cfg_telefono_predefinito(prof); /* e per questa sessione mai salvare */
         if (r != 0)
-            fprintf(stderr, "YASDE 2.3: profilo del telefono %s\n",
+            fprintf(stderr, "YASDE 2.4: profilo del telefono %s\n",
                     r == 1 ? "illeggibile, messo da parte" : "non letto, uso i valori predefiniti");
     }
     int volume = prof->volume;
@@ -308,10 +312,22 @@ static void sessione_smonta(Sv *sv, bool solo_se_morta)
         g_cond_wait(&s->cv, &s->m);
     g_mutex_unlock(&s->m);
     sv_dati_teardown(sv, s);
-    sv_file_teardown(s);
+    bool pulita = sv_file_teardown(s);
     sv_audio_teardown(sv);
     sv_tr_teardown(sv, s, chiusura);
     ph_col_restituisci(s->p);
+    if (!pulita) {
+        /* Un annullamento di ricerca non e' finito in tempo: la sua richiamata arrivera' comunque e
+         * tocchera' `s` (mutex e variabile di condizione). Non si libera: perdita voluta di pochi
+         * byte, coerente con il prestito lasciato ai residui del collegamento (collegamento.h).
+         * Resta raggiungibile da un elenco (niente falso allarme dei controlli di memoria). */
+        static GMutex residue_m;
+        static GSList *residue;
+        g_mutex_lock(&residue_m);
+        residue = g_slist_prepend(residue, s);
+        g_mutex_unlock(&residue_m);
+        return;
+    }
     g_mutex_clear(&s->m);
     g_cond_clear(&s->cv);
     g_free(s);
@@ -438,11 +454,50 @@ static gpointer manager_corpo(gpointer utente)
     }
 }
 
+/* ---- Registro dei servizi vivi (per ph_ossatura_servizi_telefono) ----------------------- */
+static GMutex reg_m;
+static GHashTable *reg; /* PhServizi* -> Sv*, senza possesso */
+
+static void reg_aggiungi(PhServizi *s, Sv *sv)
+{
+    g_mutex_lock(&reg_m);
+    if (reg == NULL)
+        reg = g_hash_table_new(g_direct_hash, g_direct_equal);
+    g_hash_table_insert(reg, s, sv);
+    g_mutex_unlock(&reg_m);
+}
+
+static void reg_togli(PhServizi *s)
+{
+    g_mutex_lock(&reg_m);
+    if (reg != NULL)
+        g_hash_table_remove(reg, s);
+    g_mutex_unlock(&reg_m);
+}
+
+bool ph_ossatura_servizi_telefono(PhServizi *s, char *out, size_t cap)
+{
+    if (cap == 0)
+        return false;
+    out[0] = '\0';
+    g_mutex_lock(&reg_m);
+    Sv *sv = reg != NULL ? g_hash_table_lookup(reg, s) : NULL;
+    g_mutex_unlock(&reg_m);
+    if (sv == NULL)
+        return false;
+    /* Solo il thread GTK scrive questi campi, e chiamiamo da li': nessun lock. Il collegato
+     * (seriale_gtk) vince sul voluto: e' il telefono davvero in uso. */
+    const char *q = sv->seriale_gtk[0] != '\0' ? sv->seriale_gtk : sv->seriale_voluto;
+    g_strlcpy(out, q, cap);
+    return true;
+}
+
 /* ---- Fine ------------------------------------------------------------------------------ */
 static void sv_chiudi(void *b)
 {
     Sv *sv = b;
     atomic_store(&sv->chiusura, 1);
+    reg_togli(sv->serv);
     /* Il meteo per primo: ferma timer e richieste e chiude PhMeteo, cosi' nessuna
      * sua callback puo' arrivare mentre il resto si chiude. */
     sv_meteo_chiudi(sv);
@@ -460,7 +515,7 @@ static void sv_chiudi(void *b)
          * restituisce il prestito mentre ph_col_chiudi lo aspetta. */
         int r = ph_col_chiudi(col);
         if (r == 1)
-            fprintf(stderr, "YASDE 2.3: un prestito non e' tornato in tempo alla chiusura\n");
+            fprintf(stderr, "YASDE 2.4: un prestito non e' tornato in tempo alla chiusura\n");
         g_mutex_lock(&sv->m);
         sv->col = NULL;
         g_mutex_unlock(&sv->m);
@@ -507,8 +562,21 @@ static bool percorso_jar(char *out, size_t cap)
 
 PhServizi *ph_ossatura_servizi_veri(const PhCfgPreferenze *pref, bool pref_salvabile, PhErrore *e)
 {
+    return ph_ossatura_servizi_veri_per(pref, pref_salvabile, NULL, false, e);
+}
+
+PhServizi *ph_ossatura_servizi_veri_per(const PhCfgPreferenze *pref, bool pref_salvabile,
+                                        const char *seriale_voluto, bool telefono_nuovo, PhErrore *e)
+{
+    if (seriale_voluto != NULL && strlen(seriale_voluto) >= PH_CFG_LUN_SERIALE) {
+        ph_errore(e, "telefono scelto non valido");
+        return NULL;
+    }
     Sv *sv = g_new0(Sv, 1);
     sv_prova_sv = sv;
+    if (seriale_voluto != NULL && !telefono_nuovo) /* con telefono_nuovo il voluto si ignora */
+        g_strlcpy(sv->seriale_voluto, seriale_voluto, sizeof sv->seriale_voluto);
+    sv->telefono_nuovo = telefono_nuovo;
     atomic_init(&sv->rif, 1);
     atomic_init(&sv->chiusura, 0);
     atomic_init(&sv->sess_id, 0);
@@ -604,6 +672,7 @@ PhServizi *ph_ossatura_servizi_veri(const PhCfgPreferenze *pref, bool pref_salva
         return NULL;
     }
     PhServizi *serv = sv->serv;
+    reg_aggiungi(serv, sv);
 
     sv->p_lavori = pool_nuovo(sv, 3);
     sv->p_stato = pool_nuovo(sv, 1);
@@ -616,6 +685,15 @@ PhServizi *ph_ossatura_servizi_veri(const PhCfgPreferenze *pref, bool pref_salva
 
     /* Le preferenze lette all'avvio. */
     ph_servizi_pubblica_preferenze(serv, pref);
+    /* «Collega un altro telefono»: il contratto dice VERO in OGNI stato pubblicato, anche il
+     * primo: lo si pubblica ora, prima di ph_col_avvia (dopo, gli avvisi del collegamento
+     * lo portano gia' in c.telefono_nuovo). */
+    if (telefono_nuovo) {
+        PhSrvCollegamento c0;
+        ph_srv_collegamento(serv, &c0);
+        c0.telefono_nuovo = true;
+        ph_servizi_pubblica_collegamento(serv, &c0);
+    }
 
     PhColOpzioni o;
     ph_col_opzioni_predefinite(&o);
@@ -630,6 +708,8 @@ PhServizi *ph_ossatura_servizi_veri(const PhCfgPreferenze *pref, bool pref_salva
     o.utente_notifiche = sv;
     o.stato_telefono = sv_ev_stato;
     o.utente_stato_telefono = sv;
+    o.seriale_voluto = sv->seriale_voluto[0] != '\0' ? sv->seriale_voluto : NULL;
+    o.telefono_nuovo = telefono_nuovo;
     PhCollegamento *col = ph_col_avvia(&o, e);
 
     g_mutex_lock(&sv->m);
@@ -648,10 +728,26 @@ PhServizi *ph_ossatura_servizi_veri(const PhCfgPreferenze *pref, bool pref_salva
 
 PhServizi *ph_ossatura_servizi_veri(const PhCfgPreferenze *pref, bool pref_salvabile, PhErrore *e)
 {
+    return ph_ossatura_servizi_veri_per(pref, pref_salvabile, NULL, false, e);
+}
+
+PhServizi *ph_ossatura_servizi_veri_per(const PhCfgPreferenze *pref, bool pref_salvabile,
+                                        const char *seriale_voluto, bool telefono_nuovo, PhErrore *e)
+{
     (void)pref;
     (void)pref_salvabile;
+    (void)seriale_voluto;
+    (void)telefono_nuovo;
     ph_errore(e, "servizi veri non disponibili in questa compilazione (mancano i pezzi sotto)");
     return NULL;
+}
+
+bool ph_ossatura_servizi_telefono(PhServizi *s, char *out, size_t cap)
+{
+    (void)s;
+    if (cap > 0)
+        out[0] = '\0';
+    return false;
 }
 
 #endif

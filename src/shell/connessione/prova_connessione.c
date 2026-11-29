@@ -101,6 +101,65 @@ static void prova_contenuto(void)
     CONTROLLA(!ph_cnx_contenuto_per(&c, PH_CNX_FASE_RIPOSO, &k));
 }
 
+/* Modo «collega un altro telefono» (telefono_nuovo): mai la vista del telefono
+ * gia' abbinato, «Cancel» solo con la funzione. */
+static void prova_telefono_nuovo(void)
+{
+    PhCnxContenuto k;
+    /* CERCO con telefoni noti: senza il flag e' «Cerco il telefono» (prova gia'
+     * sopra); con il flag sono le istruzioni, titolo «altro telefono». */
+    PhSrvCollegamento c = col(PH_SRV_CERCO, 2);
+    c.telefono_nuovo = true;
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k));
+    CONTROLLA(k.vista == PH_CNX_VISTA_ISTRUZIONI && strcmp(k.titolo, "Collega un altro telefono") == 0);
+    CONTROLLA(k.n_passi == 3 && k.spinner && k.attesa != NULL && k.cerca_di_nuovo && !k.campo_codice);
+    CONTROLLA(!k.mostra_motivo && k.testo == NULL && !k.riga_arbitraria && k.pulsante_annulla);
+    /* senza funzione: stesso contenuto, nessun «Cancel» */
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, false, &k));
+    CONTROLLA(k.vista == PH_CNX_VISTA_ISTRUZIONI && !k.pulsante_annulla);
+    /* la riga dei piu' telefoni segue scelta_arbitraria */
+    c.scelta_arbitraria = true;
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k) && k.riga_arbitraria);
+    c.scelta_arbitraria = false;
+    /* mai abbinato (noti = 0) con il flag: titolo comunque «altro telefono» */
+    c.telefoni_noti = 0;
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k));
+    CONTROLLA(strcmp(k.titolo, "Collega un altro telefono") == 0);
+
+    /* NON_ABBINATO: il campo del codice come sempre, piu' «Cancel»; anche durante il tentativo */
+    c = col(PH_SRV_NON_ABBINATO, 2);
+    c.telefono_nuovo = true;
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k));
+    CONTROLLA(k.vista == PH_CNX_VISTA_ABBINA && k.campo_codice && strcmp(k.titolo, "Abbina il telefono") == 0);
+    CONTROLLA(k.pulsante_annulla && k.comandi_attivi);
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_IN_CORSO, true, &k));
+    CONTROLLA(k.pulsante_annulla && !k.comandi_attivi);
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, false, &k) && !k.pulsante_annulla);
+    /* CERCO dopo l'esito riuscito: resta la carta dell'abbinamento, con «Cancel» */
+    c = col(PH_SRV_CERCO, 2);
+    c.telefono_nuovo = true;
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIUSCITO_CERCATO, true, &k));
+    CONTROLLA(k.vista == PH_CNX_VISTA_ABBINA && k.pulsante_annulla);
+
+    /* PERSO: come sempre, piu' «Cancel» */
+    c = col(PH_SRV_PERSO, 2);
+    c.telefono_nuovo = true;
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k));
+    CONTROLLA(k.vista == PH_CNX_VISTA_PERSO && k.pulsante_annulla);
+
+    /* Senza telefono_nuovo «Cancel» non c'e' mai, anche con la funzione */
+    c = col(PH_SRV_CERCO, 2);
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k));
+    CONTROLLA(k.vista == PH_CNX_VISTA_CERCO_NOTO && !k.pulsante_annulla);
+    c = col(PH_SRV_NON_ABBINATO, 0);
+    CONTROLLA(ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k) && !k.pulsante_annulla);
+
+    /* Stati senza nulla da mostrare: false anche con il flag */
+    c = col(PH_SRV_COLLEGATO, 2);
+    c.telefono_nuovo = true;
+    CONTROLLA(!ph_cnx_contenuto_per_con(&c, PH_CNX_FASE_RIPOSO, true, &k));
+}
+
 static void prova_fasi(void)
 {
     /* Dopo l'esito: con il collegamento gia' in CERCO (come fa il collegamento,
@@ -252,6 +311,7 @@ int main(void)
     }
     prova_css_senza_colori();
     prova_contenuto();
+    prova_telefono_nuovo();
     prova_fasi();
     prova_errori();
     prova_codice();

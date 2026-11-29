@@ -72,8 +72,8 @@ S3 = p("A window's input goes to the phone in the video's own coordinates. " + c
     "(250 ms) after the last step, when Ctrl is released, when the pointer leaves, on focus loss, and before any touch. The phone always closes the gesture "
     "(by itself after 400 ms without steps). Touchpad pinch gestures (" + c("GtkGestureZoom") + ") are also translated (a ratio of 1.25 per 120 steps), and a "
     "touchscreen pinch cancels the first finger's touch when the zoom starts; during a window move or resize zoom is refused.",
-    "<b>Reserved keys</b> (" + c("ph_fa_tasto_riservato") + "): Ctrl+R, Ctrl+W, Ctrl+Shift+C and F11 never go to the phone. Printable characters without Ctrl and Alt "
-    "are sent as text (so capitals, accents and foreign layouts arrive right); everything else is an Android key code (" + c("ph_fa_tasto_android") + ").",
+    "<b>Reserved keys</b> (" + c("ph_fa_tasto_riservato") + "): Ctrl+R, Ctrl+W, Ctrl+Shift+C and F11 never go to the phone. A letter or digit that is the character of a US keyboard at its physical position is sent as a key down and up (" + c("ph_fa_tasto_posizionale") + "); other printable characters without Ctrl and Alt "
+    "are sent as text (so accents and foreign layouts arrive right); everything else is an Android key code (" + c("ph_fa_tasto_android") + ") with its physical position. Chapter 10 has the rules.",
 ])
 
 NODES = (

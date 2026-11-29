@@ -9,7 +9,7 @@ import java.util.concurrent.BlockingQueue;
 
 /** Canale `input` (docs/protocollo.md §2.4): un thread legge, un solo thread inietta. */
 public final class Input {
-    private static final int TOCCO = 0x50, ROTELLA = 0x51, TASTO = 0x52, TESTO = 0x53, INDIETRO = 0x54, PIZZICO = 0x55;
+    private static final int TOCCO = 0x50, ROTELLA = 0x51, TASTO = 0x52, TESTO = 0x53, INDIETRO = 0x54, PIZZICO = 0x55, PUNTATORE = 0x56;
     private static final int MAX_CORPO = 1 << 20;
     private static final int MAX_CODA = 256;
 
@@ -68,7 +68,7 @@ public final class Input {
     }
 
     /**
-     * Annulla ogni gesto aperto (dito e pizzico) di una sessione, sul thread di iniezione, e aspetta
+     * Annulla ogni gesto aperto (dito, pizzico e passaggio del mouse) di una sessione, sul thread di iniezione, e aspetta
      * al massimo 150 ms che sia fatto. Da chiamare PRIMA di pausa, cambio di misura e rilascio dello
      * schermo, senza tenere lock.
      */
@@ -164,7 +164,7 @@ public final class Input {
 
     /** Esegue un evento sul thread di iniezione; eventi su misure vecchie si scartano. */
     private static void esegui(int tipo, DataInputStream in) throws IOException {
-        if (tipo < TOCCO || tipo > PIZZICO) return; // tipo sconosciuto: ignorato (nessuna risposta su questo canale)
+        if (tipo < TOCCO || tipo > PUNTATORE) return; // tipo sconosciuto: ignorato (nessuna risposta su questo canale)
         Sessione s = Video.sessione(in.readInt());
         if (s == null) return;
         switch (tipo) {
@@ -174,23 +174,28 @@ public final class Input {
                 int x = in.readUnsignedShort(), y = in.readUnsignedShort();
                 // Pulsanti (docs/protocollo.md 2.4): conta solo alla pressione. Se manca (PC vecchio) vale sinistro.
                 int pulsanti = in.available() > 0 ? in.readUnsignedByte() : 1;
+                // Modificatori (versione 4): solo se ci sono tutti e 4 i byte, altrimenti 0 (PC vecchio).
+                int meta = in.available() >= 4 ? in.readInt() : 0;
                 if (l != s.larghezza() || a != s.altezza()) return;
                 if (azione == 0 && s.gestiBloccati()) return; // pausa o cambio di misura in corso
-                iniettore.tocco(s, azione, x, y, pulsanti);
+                iniettore.tocco(s, azione, x, y, pulsanti, meta);
                 break;
             }
             case ROTELLA: {
                 int l = in.readUnsignedShort(), a = in.readUnsignedShort();
                 int x = in.readUnsignedShort(), y = in.readUnsignedShort();
                 int o = in.readShort(), v = in.readShort();
+                int meta = in.available() >= 4 ? in.readInt() : 0;
                 if (l != s.larghezza() || a != s.altezza()) return;
-                iniettore.rotella(s, x, y, o, v);
+                iniettore.rotella(s, x, y, o, v, meta);
                 break;
             }
             case TASTO: {
                 int azione = in.readUnsignedByte();
                 int codice = in.readInt(), mod = in.readInt();
-                iniettore.tasto(s, azione, codice, mod);
+                // Posizione fisica (versione 4): se manca vale 0 e la ricava Iniettore dalla tabella.
+                int posizione = in.available() >= 4 ? in.readInt() : 0;
+                iniettore.tasto(s, azione, codice, mod, posizione);
                 break;
             }
             case PIZZICO: {
@@ -201,6 +206,21 @@ public final class Input {
                 if (l != s.larghezza() || a != s.altezza() || fase > 3 || x >= l || y >= a) return;
                 if (s.inPausa() || s.gestiBloccati()) return; // in pausa il pizzico si scarta
                 iniettore.pizzico(s, fase, x, y, passo);
+                break;
+            }
+            case PUNTATORE: {
+                int l = in.readUnsignedShort(), a = in.readUnsignedShort();
+                int azione = in.readUnsignedByte();
+                int x = in.readUnsignedShort(), y = in.readUnsignedShort();
+                int meta = in.available() >= 4 ? in.readInt() : 0;
+                if (azione > 1) return; // azione sconosciuta
+                // `esce` non si scarta mai per misure o pausa: il passaggio e' gia' chiuso da chiudiGestiDi, e se
+                // non lo e' va chiuso comunque. I `muove` si scartano come gli altri eventi.
+                if (azione == 0) {
+                    if (l != s.larghezza() || a != s.altezza() || x >= l || y >= a) return;
+                    if (s.inPausa() || s.gestiBloccati()) return;
+                }
+                iniettore.puntatore(s, azione == 1, x, y, meta);
                 break;
             }
             case TESTO:

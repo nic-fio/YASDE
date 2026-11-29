@@ -87,20 +87,22 @@ GRUPPI = [
         ("consegna.c", "Delivery to the GTK thread, monotonic clock, decision log"), ("shell.c", "The shell context: layers, popups, handlers"), ("servizi.c", "Wrapper of a backend: events, snapshots, jobs, cancel"),
         ("stile.c", "Loading and checking of CSS, icons"), ("vetro.c", "Glass surfaces: registry, blur behind them"), ("prova_vetro.c", T + " of the glass"), ("ascoltatori.c", "Listener lists and the registry of live objects"), ("interno.h", "Internal parts"), ("prova_comune.c", T + " of the common piece")]),
     grp("Shell: skeleton", "src/shell/ossatura", [
-        ("main.c", "The program's " + c("main")), ("ossatura.c", "Application, startup, ordered shutdown"), ("ossatura.h", "Internal parts"), ("finestra.c", "The host window, full screen, host state"),
-        ("velo.c", "Lock and connection veil"), ("appunti.c", "PC and phone clipboard link"), ("logica.c", "Pure logic: veil content, what covers the shell, host visibility, stream state machine"),
+        ("main.c", "The program's " + c("main")), ("ossatura.c", "Application, startup, ordered shutdown"), ("ossatura.h", "Internal parts"), ("finestra.c", "The host window, full screen, host state, the phone menu button"),
+        ("cambio.c", "Switch of phone: closes the state as at exit and restarts towards another phone in the same window"), ("cambio.h", "Contract of the switch (operations, requests of the menu and of Cancel)"),
+        ("velo.c", "Lock and connection veil"), ("appunti.c", "PC and phone clipboard link"), ("logica.c", "Pure logic: veil content, what covers the shell, host visibility, stream state machine, list of the phone menu"),
         ("logica.h", "Contract of that logic"), ("servizi_veri.c", "Core of the real services: connection, manager thread, pools, profile, shutdown"), ("sv_interno.h", "Internal model of the real services"),
         ("sv_dati.c", "Phone data, state, panel"), ("sv_extra.c", "Calendar, alarm, battery, switches, position"), ("sv_sondaggi.c", "Recent calls, network and media: one thread that reads only what is observed, at fixed rhythms"), ("sv_file.c", "Folder listing, search, folders, thumbnails, reading"),
         ("sv_flussi.c", "Video streams: open, pause, resize, input, screenshot, recording"), ("sv_audio.c", "Audio and volume"), ("sv_tr.c", "The transfer queue's session life"),
         ("sv_abbina.c", "Pairing from the shell"), ("sv_meteo.c", "Weather observation and place search"), ("demo.c", "Demo of the whole shell over the fake backend"),
         ("finti_sotto.c", "Fake lower pieces that sleep like the network"), ("finti_sotto.h", "Contract of those fakes"), ("prova_ossatura.c", T + " of the skeleton's logic"),
         ("prova_servizi_veri.c", T + " of the real services over fakes"), ("prova_sondaggi_veri.c", T + " of those readings over fake lower pieces, no phone"), ("prova_meteo_veri.c", T + " of the real weather side"),
-        ("prova_decodifica_avviso.c", T + " of the on-screen warning about CPU video decoding")]),
+        ("prova_decodifica_avviso.c", T + " of the on-screen warning about CPU video decoding"),
+        ("prova_cambio.c", T + " of the switch of phone, with a screen and fake services"), ("prova_telefoni_veri.c", T + " of the real services for the phone menu, over fakes")]),
     grp("Shell: video surface", "src/shell/superficie", [
         ("superficie.c", "The widget: reader thread, textures, blur, protected screen"), ("logica.c", "Frame swap, rhythm, format maps, exact rectangle"), ("logica.h", "Contract of that logic"),
         ("demo.c", "Demo with three surfaces"), ("prova_superficie.c", T + " of the surface's logic")]),
     grp("Shell: inner windows", "src/shell/finestra-app", [
-        ("finestra_app.c", "Inner windows: title bar, buttons, input, pause, capture, Compatibility"), ("logica.c", "Keys, short names, pinch state machine, translation of points"), ("logica.h", "Contract of that logic"),
+        ("finestra_app.c", "Inner windows: title bar, buttons, input (mouse or finger, hover, keys), pause, capture, Compatibility"), ("logica.c", "Keys (physical positions, letters as keys), mouse or finger, short names, pinch state machine, translation of points"), ("logica.h", "Contract of that logic"),
         ("finestra_app_demo.h", "Demo hooks"), ("demo.c", "Demo of the windows"), ("prova_finestra_app.c", T + " of the windows' logic")]),
     grp("Shell: bar", "src/shell/barra", [
         ("barra.c", "The bar widget"), ("logica.c", "Pure logic of the bar"), ("logica.h", "Contract of that logic"), ("demo.c", "Demo of the bar"), ("prova_barra.c", T + " of the bar's logic")]),
@@ -151,7 +153,7 @@ GRUPPI = [
         ("it/yasde/Nascoste.java", "Single point for hidden APIs and their startup check"), ("prove.sh", "JVM tests"), ("prove/prova_telefono.py", "Real-phone test")]),
     grp("Phone: video and input", "telefono/video", [
         ("it/yasde/Video.java", "Video channel and commands 0x40–0x4f"), ("it/yasde/Sessione.java", "A session: virtual screen, encoder, the app on it"), ("it/yasde/Pagine.java", "Fixed list of app pages: number to standard action"), ("it/yasde/PaginaTask.java", "Pure part of the page request: which earlier tasks to remove after a page is open"), ("it/yasde/Codificatore.java", "Hardware H.264 encoder and its reader thread"),
-        ("it/yasde/Inoltro.java", "Rules of what leaves on the video channel"), ("it/yasde/Input.java", "Input channel"), ("it/yasde/Iniettore.java", "Builds and injects input events"), ("it/yasde/Gesti.java", "State of gestures in progress"),
+        ("it/yasde/Inoltro.java", "Rules of what leaves on the video channel"), ("it/yasde/Input.java", "Input channel"), ("it/yasde/Iniettore.java", "Builds and injects input events"), ("it/yasde/Gesti.java", "State of gestures in progress, mouse and hover"), ("it/yasde/TastiLinux.java", "Table: Android key code to physical key position (Linux key code)"),
         ("it/yasde/Pizzico.java", "Geometry and state machine of the pinch"), ("it/yasde/Specchio.java", "Real screen measures for the mirror"), ("it/yasde/ControlloSchermi.java", "Protected-screen watch"),
         ("it/yasde/AnalisiFinestre.java", "Reads the window dump for protected windows"), ("it/yasde/LiberaTask.java", "Close with task removal"), ("it/yasde/Barriera.java", "Barrier on an execution queue"),
         ("it/yasde/Binario.java", "Protocol string reading"), ("it/yasde/NascosteVideo.java", "Hidden APIs of video and input"), ("it/yasde/ProvaVideo.java", "Isolated test of a session"), ("prove.sh", "JVM tests"),

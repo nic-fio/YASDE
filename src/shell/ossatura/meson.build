@@ -27,7 +27,7 @@ foreach d : ['collegamento_dep', 'dati_dep', 'componente_dep', 'video_dep', 'aud
 endforeach
 ossatura_args = ['-DPH_OSSATURA_SERVIZI_VERI=' + (ossatura_veri ? '1' : '0')]
 
-shell_ossatura_lib = static_library('shell_ossatura', ['ossatura.c', 'logica.c', 'velo.c', 'finestra.c', 'appunti.c', 'servizi_veri.c',
+shell_ossatura_lib = static_library('shell_ossatura', ['ossatura.c', 'cambio.c', 'logica.c', 'velo.c', 'finestra.c', 'appunti.c', 'servizi_veri.c',
    'sv_dati.c', 'sv_file.c', 'sv_tr.c', 'sv_flussi.c', 'sv_audio.c', 'sv_extra.c', 'sv_abbina.c', 'sv_meteo.c', 'sv_sondaggi.c'],
   objects: risorse_ossatura_lib.extract_all_objects(recursive: false),
   c_args: ossatura_args,
@@ -93,3 +93,17 @@ if ossatura_veri
     c_args: ossatura_args, include_directories: [inc, shell_presenti_inc],
     dependencies: [shell_comune_dep]), env: shell_ambiente_logica, suite: 'shell', timeout: 120)
 endif
+
+# Prova dei servizi veri per il menu dei telefoni: telefono scelto, modo «altro telefono» (stessi pezzi sotto finti).
+if ossatura_veri
+  test('shell-ossatura-telefoni-veri', executable('prova_telefoni_veri',
+    ['prova_telefoni_veri.c', 'finti_sotto.c', 'servizi_veri.c', 'sv_dati.c', 'sv_file.c', 'sv_tr.c',
+     'sv_flussi.c', 'sv_audio.c', 'sv_extra.c', 'sv_abbina.c', 'sv_meteo.c', 'sv_sondaggi.c', 'logica.c'],
+    c_args: ossatura_args, include_directories: [inc, shell_presenti_inc],
+    dependencies: [shell_comune_dep]), env: shell_ambiente_logica, suite: 'shell', timeout: 120)
+endif
+
+# Prova del cambio di telefono (cambio.c) con schermo e servizi finti (saltata se manca broadway).
+test('shell-ossatura-cambio', executable('prova_cambio', 'prova_cambio.c', c_args: ossatura_args,
+  include_directories: shell_presenti_inc, dependencies: [shell_ossatura_dep, shell_finto_dep]),
+  env: shell_ambiente_schermo, suite: 'shell', timeout: 120)

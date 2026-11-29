@@ -325,15 +325,15 @@ int main(int argc, char **argv)
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && dentro) {
                     premuto = true;
                     atomic_store(&s.clic_ns, adesso_ns());
-                    ph_input_tocco(comp, id, vw, vh, PH_TOCCO_GIU, x, y, 1, NULL);
+                    ph_input_tocco(comp, id, vw, vh, PH_TOCCO_GIU, x, y, 1, 0, NULL);
                 } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && premuto) {
                     premuto = false;
-                    ph_input_tocco(comp, id, vw, vh, PH_TOCCO_SU, x, y, 0, NULL);
+                    ph_input_tocco(comp, id, vw, vh, PH_TOCCO_SU, x, y, 0, 0, NULL);
                 } else if (ev.type == SDL_EVENT_MOUSE_MOTION && premuto) {
-                    ph_input_tocco(comp, id, vw, vh, PH_TOCCO_MUOVI, x, y, 1, NULL);
+                    ph_input_tocco(comp, id, vw, vh, PH_TOCCO_MUOVI, x, y, 1, 0, NULL);
                 } else if (ev.type == SDL_EVENT_MOUSE_WHEEL && dentro) {
                     ph_input_rotella(comp, id, vw, vh, x, y, (int16_t)(ev.wheel.x * 120.0f),
-                                     (int16_t)(ev.wheel.y * 120.0f), NULL);
+                                     (int16_t)(ev.wheel.y * 120.0f), 0, NULL);
                 }
                 break;
             }
@@ -355,19 +355,19 @@ int main(int argc, char **argv)
                 if (ev.key.key == SDLK_ESCAPE)
                     ph_input_indietro(comp, id, NULL);
                 else if (ev.key.key == SDLK_RETURN) {
-                    ph_input_tasto(comp, id, true, 66, 0, NULL);  /* KEYCODE_ENTER */
-                    ph_input_tasto(comp, id, false, 66, 0, NULL);
+                    ph_input_tasto(comp, id, true, 66, 0, 0, NULL);  /* KEYCODE_ENTER */
+                    ph_input_tasto(comp, id, false, 66, 0, 0, NULL);
                 } else if (ev.key.key == SDLK_UP || ev.key.key == SDLK_DOWN ||
                            ev.key.key == SDLK_LEFT || ev.key.key == SDLK_RIGHT ||
                            ev.key.key == SDLK_TAB) {
                     /* KEYCODE_DPAD_UP/DOWN/LEFT/RIGHT, KEYCODE_TAB */
                     int codice = ev.key.key == SDLK_UP ? 19 : ev.key.key == SDLK_DOWN ? 20
                                : ev.key.key == SDLK_LEFT ? 21 : ev.key.key == SDLK_RIGHT ? 22 : 61;
-                    ph_input_tasto(comp, id, true, (uint32_t)codice, 0, NULL);
-                    ph_input_tasto(comp, id, false, (uint32_t)codice, 0, NULL);
+                    ph_input_tasto(comp, id, true, (uint32_t)codice, 0, 0, NULL);
+                    ph_input_tasto(comp, id, false, (uint32_t)codice, 0, 0, NULL);
                 } else if (ev.key.key == SDLK_BACKSPACE) {
-                    ph_input_tasto(comp, id, true, 67, 0, NULL);  /* KEYCODE_DEL */
-                    ph_input_tasto(comp, id, false, 67, 0, NULL);
+                    ph_input_tasto(comp, id, true, 67, 0, 0, NULL);  /* KEYCODE_DEL */
+                    ph_input_tasto(comp, id, false, 67, 0, 0, NULL);
                 }
                 break;
             case SDL_EVENT_TEXT_INPUT:

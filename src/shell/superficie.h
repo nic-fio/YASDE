@@ -44,15 +44,18 @@ void ph_superficie_misura_video(GtkWidget *sup, int *larghezza, int *altezza);
 
 /* Input, gia' tradotto nelle coordinate del video (ph_fin_trova). */
 void ph_superficie_tocco(GtkWidget *sup, int video_w, int video_h, int azione, int x, int y,
-                         unsigned pulsanti);
+                         unsigned pulsanti, unsigned meta);
+/* Mouse che si muove senza pulsanti o lascia il contenuto (ph_srv_flusso_puntatore). */
+void ph_superficie_puntatore(GtkWidget *sup, int video_w, int video_h, int azione, int x, int y,
+                             unsigned meta);
 /* Rotella: orizzontale e verticale in 120esimi di scatto, come nel protocollo
  * (docs/protocollo.md, ROTELLA): uno scatto intero = 120; un touchpad manda
  * valori piu' piccoli, senza perdere il resto. Verso come Android: verticale
  * positivo = la rotella gira in avanti (il contenuto scende). Chi chiama fa la
  * conversione dal verso di GTK; nessun altro la rifa'. */
 void ph_superficie_rotella(GtkWidget *sup, int video_w, int video_h, int x, int y,
-                           int orizzontale, int verticale);
-void ph_superficie_tasto(GtkWidget *sup, bool giu, unsigned codice, unsigned meta);
+                           int orizzontale, int verticale, unsigned meta);
+void ph_superficie_tasto(GtkWidget *sup, bool giu, unsigned codice, unsigned meta, unsigned scancode);
 void ph_superficie_testo(GtkWidget *sup, const char *testo);
 void ph_superficie_indietro(GtkWidget *sup);
 /* 27 nov: manda al flusso una pagina dell'app (ph_srv_flusso_pagina: numeri di

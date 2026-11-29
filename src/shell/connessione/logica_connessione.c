@@ -8,8 +8,16 @@
 
 bool ph_cnx_contenuto_per(const PhSrvCollegamento *c, PhCnxFase fase, PhCnxContenuto *k)
 {
+    return ph_cnx_contenuto_per_con(c, fase, false, k);
+}
+
+bool ph_cnx_contenuto_per_con(const PhSrvCollegamento *c, PhCnxFase fase, bool ha_annulla, PhCnxContenuto *k)
+{
     memset(k, 0, sizeof *k);
     k->comandi_attivi = fase != PH_CNX_FASE_IN_CORSO;
+    /* «Cancel» solo nel modo «altro telefono» e solo se chi ha creato la scheda
+     * sa che cosa fare al clic. Si lascia in ogni ramo che mostra qualcosa. */
+    k->pulsante_annulla = c->telefono_nuovo && ha_annulla;
     /* Riuscendo, il collegamento pubblica CERCO prima dell'esito: durante il
      * tentativo la carta resta quella dell'abbinamento (niente lampo di un'altra). */
     PhSrvStato stato = c->stato;
@@ -27,13 +35,17 @@ bool ph_cnx_contenuto_per(const PhSrvCollegamento *c, PhCnxFase fase, PhCnxConte
             k->cerca_di_nuovo = true;
             return true;
         }
-        if (c->telefoni_noti <= 0) {
+        /* Telefono nuovo: i telefoni gia' noti non contano, il collegamento li
+         * ignora; mai la vista «cerco il telefono gia' abbinato». */
+        if (c->telefoni_noti <= 0 || c->telefono_nuovo) {
             k->vista = PH_CNX_VISTA_ISTRUZIONI;
-            k->titolo = ph_t("Collega il telefono");
+            k->titolo = c->telefono_nuovo ? ph_t("Collega un altro telefono") : ph_t("Collega il telefono");
             k->passi[0] = ph_t("1. Sul telefono apri Impostazioni › Opzioni sviluppatore e attiva Debug wireless.");
             k->passi[1] = ph_t("2. Telefono e PC devono essere sulla stessa rete Wi-Fi.");
             k->passi[2] = ph_t("3. Quando il telefono compare qui ti chiederà il codice di abbinamento.");
             k->n_passi = 3;
+            /* Con piu' telefoni nuovi in rete il collegamento prende il primo: lo si dice. */
+            k->riga_arbitraria = c->telefono_nuovo && c->scelta_arbitraria;
             k->attesa = ph_t("Cerco telefoni in rete…");
             k->spinner = true;
             k->cerca_di_nuovo = true;

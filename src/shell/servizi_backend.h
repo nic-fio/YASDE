@@ -39,6 +39,7 @@ typedef enum {
     PH_SRV_IN_TASTO,
     PH_SRV_IN_TESTO,
     PH_SRV_IN_INDIETRO,
+    PH_SRV_IN_PUNTATORE, /* versione 4: azione = PH_SRV_PUNTATORE_*, x, y, meta */
 } PhSrvInputTipo;
 
 /* Un evento di input gia' controllato dal pezzo comune (coordinate dentro il
@@ -48,7 +49,8 @@ typedef struct {
     int video_w, video_h;
     int azione;           /* PH_SRV_TOCCO_* */
     int x, y;
-    unsigned pulsanti;
+    unsigned pulsanti;    /* bit 0-2 e PH_SRV_TOCCO_DA_MOUSE */
+    unsigned scancode;    /* TASTO: posizione fisica (codice Linux KEY_*), 0 = non nota */
     int orizzontale, verticale;
     bool giu;
     unsigned codice, meta;

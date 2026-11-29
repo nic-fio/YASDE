@@ -724,13 +724,15 @@ int main(void)
 
     /* Un tocco, il suo annullamento e subito la pausa (come fa finestra-app): la
      * pausa non deve arrivare al telefono prima dei tocchi (code in ordine). */
-    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
-    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_ANNULLA, 10, 10, 1);
+    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
+    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_ANNULLA, 10, 10, 1, 0);
     ph_srv_flusso_pausa(fl);
     ASPETTA(atomic_load(&finti.ordine_n) >= 3, 4000);
+    CONTROLLA((size_t)0 + 3 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(atomic_load(&finti.ordine_n) == 3 && strncmp(finti.ordine, "TTP", 3) == 0);
     ph_srv_flusso_riprendi(fl);
     ASPETTA(atomic_load(&finti.ordine_n) >= 4, 4000);
+    CONTROLLA((size_t)0 + 4 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(strncmp(finti.ordine, "TTPR", 4) == 0);
 
     /* ---- Pizzico: passi inoltrati con i valori giusti, in ordine. */
@@ -741,6 +743,7 @@ int main(void)
     ph_srv_flusso_pizzico(fl, 640, 400, PH_SRV_PIZZICO_CONTINUA, 102, 52, -240);
     ph_srv_flusso_pizzico(fl, 640, 400, PH_SRV_PIZZICO_FINE, 103, 53, 0);
     ASPETTA(atomic_load(&finti.pz_n) == pz0 + 4, 4000);
+    CONTROLLA((size_t)oz0 + 4 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(atomic_load(&finti.pz_n) == pz0 + 4 && strncmp(finti.ordine + oz0, "iccf", 4) == 0);
     CONTROLLA(atomic_load(&finti.pz_w) == 640 && atomic_load(&finti.pz_h) == 400 && atomic_load(&finti.pz_x) == 103 &&
               atomic_load(&finti.pz_y) == 53 && atomic_load(&finti.pz_passo) == 0);
@@ -754,6 +757,7 @@ int main(void)
     ph_srv_flusso_pizzico(fl, 640, 400, PH_SRV_PIZZICO_INIZIO, 100, 50, 0); /* in pausa: scartato */
     ph_srv_flusso_riprendi(fl);
     ASPETTA(atomic_load(&finti.ordine_n) >= oz1 + 5, 4000);
+    CONTROLLA((size_t)oz1 + 5 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(atomic_load(&finti.ordine_n) == oz1 + 5 && strncmp(finti.ordine + oz1, "icaPR", 5) == 0);
     /* Un cambio di misura annulla il pizzico aperto prima di ridimensionare. */
     int oz2 = atomic_load(&finti.ordine_n);
@@ -761,6 +765,7 @@ int main(void)
     ph_srv_flusso_pizzico(fl, 640, 400, PH_SRV_PIZZICO_CONTINUA, 100, 50, 120);
     ph_srv_flusso_ridimensiona_densita(fl, 640, 400, 0);
     ASPETTA(atomic_load(&finti.ordine_n) >= oz2 + 4, 4000);
+    CONTROLLA((size_t)oz2 + 4 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(atomic_load(&finti.ordine_n) == oz2 + 4 && strncmp(finti.ordine + oz2, "icaD", 4) == 0);
 
     /* Pacchetti rovinati: dopo l'errore si chiede un chiave, al massimo uno ogni 500 ms. */
@@ -806,6 +811,7 @@ int main(void)
                   atomic_load(&finti.pag_n) == pn0 + 3);
         ph_srv_flusso_riprendi(fl);
         ASPETTA(atomic_load(&finti.ordine_n) >= o_pr + 2, 4000); /* P e R sono partite */
+        CONTROLLA((size_t)o_pr + 2 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
         CONTROLLA(atomic_load(&finti.ordine_n) == o_pr + 2 && strncmp(finti.ordine + o_pr, "PR", 2) == 0);
     }
 
@@ -826,6 +832,7 @@ int main(void)
     ph_srv_flusso_ridimensiona_densita(fl, 640, 400, 240);
     ph_srv_flusso_riprendi(fl);
     ASPETTA(atomic_load(&finti.ordine_n) >= o0 + 3, 4000);
+    CONTROLLA((size_t)o0 + 3 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(atomic_load(&finti.ordine_n) == o0 + 3 && strncmp(finti.ordine + o0, "PRD", 3) == 0);
     CONTROLLA(atomic_load(&finti.ridim_n) == rn + 2 && atomic_load(&finti.ridim_dens) == 240);
     /* Un ridimensionamento che il telefono rifiuta non cambia la densita' ricordata:
@@ -963,8 +970,8 @@ int main(void)
         PhSrvFlusso *f3 = ph_srv_flusso_apri(s, &rq, cb_flusso, NULL, &e);
         CONTROLLA(f3 != NULL);
         ASPETTA(ev_aperto == ea3 + 1, 4000);
-        ph_srv_flusso_tocco(f3, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
-        ph_srv_flusso_tocco(f3, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0);
+        ph_srv_flusso_tocco(f3, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
+        ph_srv_flusso_tocco(f3, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0, 0);
         ASPETTA(atomic_load(&finti.pan_off) == off1 + 2, 1500);
         CONTROLLA(atomic_load(&finti.pan_off) == off1 + 2);
         int vc3 = atomic_load(&finti.video_chiusi);
@@ -987,14 +994,14 @@ int main(void)
     ASPETTA(ev_aperto == ea_fx + 1, 4000);
     CONTROLLA(ev_aperto == ea_fx + 1);
     int inp0 = atomic_load(&input_fatti);
-    ph_srv_flusso_tocco(fx, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
+    ph_srv_flusso_tocco(fx, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
     ASPETTA(atomic_load(&input_fatti) == inp0 + 1, 4000); /* partito e registrato */
     atomic_store(&finti.input_gate, true);
     int ta1 = atomic_load(&finti.tocchi_annulla);
     int te1 = atomic_load(&finti.tocco_tentati);
-    ph_srv_flusso_tocco(fx, 640, 400, PH_SRV_TOCCO_MUOVI, 12, 12, 1); /* resta fermo al cancello */
+    ph_srv_flusso_tocco(fx, 640, 400, PH_SRV_TOCCO_MUOVI, 12, 12, 1, 0); /* resta fermo al cancello */
     ASPETTA(atomic_load(&finti.tocco_tentati) == te1 + 1, 4000);
-    ph_srv_flusso_tocco(fx, 640, 400, PH_SRV_TOCCO_SU, 12, 12, 0);    /* accodato e perso */
+    ph_srv_flusso_tocco(fx, 640, 400, PH_SRV_TOCCO_SU, 12, 12, 0, 0);    /* accodato e perso */
     ph_srv_flusso_chiudi(fx, false);
     ASPETTA(atomic_load(&finti.tocchi_annulla) == ta1 + 1, 8000); /* l'ANNULLA diretto arriva dopo la scadenza */
     CONTROLLA(atomic_load(&finti.tocchi_annulla) == ta1 + 1 && atomic_load(&finti.tocco_az) == PH_TOCCO_ANNULLA);
@@ -1011,7 +1018,7 @@ int main(void)
     ASPETTA(ev_aperto == ea_fy + 1, 4000);
     CONTROLLA(ev_aperto == ea_fy + 1);
     int vcy = atomic_load(&finti.video_chiusi);
-    ph_srv_flusso_tocco(fy, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
+    ph_srv_flusso_tocco(fy, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
     ph_srv_flusso_chiudi(fy, false);
     ASPETTA(atomic_load(&finti.video_chiusi) == vcy + 1, 4000);
 
@@ -1031,7 +1038,7 @@ int main(void)
     int ta2 = atomic_load(&finti.tocchi_annulla);
     int vc0 = atomic_load(&finti.video_chiusi);
     for (int i = 0; i < 3; i++)
-        ph_srv_flusso_tocco(fn[i], 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
+        ph_srv_flusso_tocco(fn[i], 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
     gint64 t_inizio = g_get_monotonic_time();
     for (int i = 0; i < 3; i++)
         ph_srv_flusso_chiudi(fn[i], false);
@@ -1050,7 +1057,7 @@ int main(void)
     ASPETTA(ev_aperto == ea_fz + 1, 4000);
     CONTROLLA(ev_aperto == ea_fz + 1);
     int vcz = atomic_load(&finti.video_chiusi);
-    ph_srv_flusso_tocco(fz, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
+    ph_srv_flusso_tocco(fz, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
     ph_srv_flusso_chiudi(fz, false);
     ASPETTA(atomic_load(&finti.video_chiusi) == vcz + 1, 4000);
 
@@ -1064,13 +1071,14 @@ int main(void)
     int ob = atomic_load(&finti.ordine_n);
     int ta0 = atomic_load(&finti.tocchi_annulla), pz_a0 = atomic_load(&finti.pz_annulla_n);
     int tc0 = atomic_load(&finti.tocchi), pzn0 = atomic_load(&finti.pz_n);
-    ph_srv_flusso_tocco(fl3, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
+    ph_srv_flusso_tocco(fl3, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
     ASPETTA(atomic_load(&finti.tocchi) >= tc0 + 1, 4000);
     ph_srv_flusso_pizzico(fl3, 640, 400, PH_SRV_PIZZICO_INIZIO, 100, 50, 0);
     ASPETTA(atomic_load(&finti.pz_n) >= pzn0 + 1, 4000);
     ph_srv_flusso_interrompi(fl3);
     ph_srv_flusso_chiudi(fl3, false);
     ASPETTA(atomic_load(&finti.ordine_n) >= ob + 5, 4000);
+    CONTROLLA((size_t)ob + 5 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(atomic_load(&finti.ordine_n) == ob + 5 && strncmp(finti.ordine + ob, "TiaTV", 5) == 0);
     CONTROLLA(atomic_load(&finti.tocchi_annulla) == ta0 + 1 && atomic_load(&finti.pz_annulla_n) == pz_a0 + 1);
 
@@ -1079,15 +1087,16 @@ int main(void)
     int oa = atomic_load(&finti.ordine_n);
     int pan_on0 = atomic_load(&finti.pan_on);
     int t0a = atomic_load(&finti.tocchi);
-    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
+    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
     ASPETTA(atomic_load(&finti.tocchi) >= t0a + 1, 4000);
     ph_srv_flusso_interrompi(fl);
     g_thread_join(lettore);
-    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0);
+    ph_srv_flusso_tocco(fl, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0, 0);
     ph_srv_flusso_pizzico(fl, 640, 400, PH_SRV_PIZZICO_INIZIO, 100, 50, 0);
     ph_srv_flusso_pizzico(fl, 640, 400, PH_SRV_PIZZICO_FINE, 100, 50, 0);
     ph_srv_flusso_chiudi(fl, false);
     ASPETTA(atomic_load(&finti.ordine_n) >= oa + 4, 4000);
+    CONTROLLA((size_t)oa + 4 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
     CONTROLLA(atomic_load(&finti.ordine_n) == oa + 4 && strncmp(finti.ordine + oa, "TTfV", 4) == 0);
     /* Era l'ultima finestra e il pannello era spento dal PC: NON si riaccende (regola del
      * committente, PIANO.md; la chiusura del flusso, sopra, e' il segnale che il lavoro e' girato). */
@@ -1113,8 +1122,8 @@ int main(void)
     PhSrvFlusso *fnuovo = ph_srv_flusso_apri(s, &rq, cb_flusso, NULL, &e);
     CONTROLLA(fnuovo != NULL);
     ASPETTA(ev_aperto == ea_prima + 1, 4000);
-    ph_srv_flusso_tocco(fnuovo, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1); /* il primo input dal PC */
-    ph_srv_flusso_tocco(fnuovo, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0);
+    ph_srv_flusso_tocco(fnuovo, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0); /* il primo input dal PC */
+    ph_srv_flusso_tocco(fnuovo, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0, 0);
     ASPETTA(atomic_load(&finti.pan_off) == off_prima + 1, 6000);
     CONTROLLA(atomic_load(&finti.pan_off) == off_prima + 1);
     /* Chiusa anche questa (e' l'ultima): ancora nessuna riaccensione. */
@@ -1134,8 +1143,8 @@ int main(void)
     PhSrvFlusso *f6 = ph_srv_flusso_apri(s, &rq, cb_flusso, NULL, &e);
     CONTROLLA(f6 != NULL);
     ASPETTA(ev_aperto == ea6 + 1, 4000);
-    ph_srv_flusso_tocco(f6, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1);
-    ph_srv_flusso_tocco(f6, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0);
+    ph_srv_flusso_tocco(f6, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
+    ph_srv_flusso_tocco(f6, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0, 0);
     ASPETTA(atomic_load(&finti.pan_off) == off6 + 1, 6000);
     CONTROLLA(atomic_load(&finti.pan_off) == off6 + 1);
     int vc6 = atomic_load(&finti.video_chiusi);
@@ -1146,6 +1155,122 @@ int main(void)
     ph_srv_pannello_chiedi(s, true, NULL, cb_pan_fatto, NULL);
     ASPETTA(n_pan_fatto == np0 + 1, 4000);
     CONTROLLA(n_pan_fatto == np0 + 1 && atomic_load(&finti.pan_on) == pan_on0 + 2);
+    /* ---- Versione 4: puntatore, modificatori e posizione fisica arrivano al componente. */
+    {
+        int ea_p = ev_aperto;
+        PhSrvFlusso *fp = ph_srv_flusso_apri(s, &rq, cb_flusso, NULL, &e);
+        CONTROLLA(fp != NULL);
+        ASPETTA(ev_aperto == ea_p + 1, 4000);
+        int mv0 = atomic_load(&finti.pt_muove), es0 = atomic_load(&finti.pt_esce);
+        ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_MUOVE, 10, 20, 0x1001);
+        ASPETTA(atomic_load(&finti.pt_muove) == mv0 + 1, 4000);
+        CONTROLLA(atomic_load(&finti.pt_muove) == mv0 + 1 && atomic_load(&finti.pt_meta) == 0x1001);
+        ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_ESCE, 10, 20, 0);
+        /* argomenti fuori misura: scartati dal pezzo comune, non arrivano */
+        ph_srv_flusso_puntatore(fp, 640, 400, 2, 10, 20, 0);
+        ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_MUOVE, 640, 20, 0);
+        ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_MUOVE, 10, -1, 0);
+        /* misura diversa da quella del flusso: scartato dall'ossatura (anche l'ESCE: il telefono chiude da solo) */
+        ph_srv_flusso_puntatore(fp, 320, 200, PH_SRV_PUNTATORE_MUOVE, 10, 20, 0);
+        ASPETTA(atomic_load(&finti.pt_esce) == es0 + 1, 4000);
+        CONTROLLA(atomic_load(&finti.pt_muove) == mv0 + 1 && atomic_load(&finti.pt_esce) == es0 + 1);
+        CONTROLLA(atomic_load(&finti.pt_meta) == 0); /* l'ultimo e' l'ESCE */
+        /* in pausa non si manda nulla, nemmeno l'ESCE */
+        ph_srv_flusso_pausa(fp);
+        ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_MUOVE, 10, 20, 0);
+        ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_ESCE, 10, 20, 0);
+        ph_srv_flusso_riprendi(fp);
+        /* i campi nuovi di tocco, rotella e tasto passano uguali */
+        int tc_p = atomic_load(&finti.tocchi);
+        ph_srv_flusso_tocco(fp, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1u | PH_SRV_TOCCO_DA_MOUSE, 0x2);
+        ASPETTA(atomic_load(&finti.tocchi) == tc_p + 1, 4000);
+        CONTROLLA(atomic_load(&finti.tocco_pul) == (1u | 0x80u) && atomic_load(&finti.tocco_meta) == 0x2);
+        ph_srv_flusso_tocco(fp, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0, 0);
+        ph_srv_flusso_rotella(fp, 640, 400, 10, 10, 0, 120, 0x1000);
+        ph_srv_flusso_tasto(fp, true, 29, 0x1000, 30);
+        ASPETTA(atomic_load(&finti.tasto_scancode) == 30, 4000);
+        CONTROLLA(atomic_load(&finti.rotella_meta) == 0x1000 && atomic_load(&finti.tasto_scancode) == 30);
+        /* nulla di tutto cio' (pausa compresa) ha toccato il conto del puntatore */
+        CONTROLLA(atomic_load(&finti.pt_muove) == mv0 + 1 && atomic_load(&finti.pt_esce) == es0 + 1);
+        /* Il passaggio del mouse NON e' «input dal PC»: a telefono in mano ne' MUOVE ne' ESCE spengono il
+         * pannello; un tocco si'. */
+        {
+            PhSrvTelefono tp;
+            CONTROLLA(finti_pannello_evento(true, 2));
+            ASPETTA((ph_srv_telefono(s, &tp), tp.in_mano && tp.pannello_acceso), 4000);
+            CONTROLLA(tp.in_mano && tp.pannello_acceso);
+            int offp = atomic_load(&finti.pan_off);
+            int mvp = atomic_load(&finti.pt_muove), esp = atomic_load(&finti.pt_esce);
+            ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_MUOVE, 10, 20, 0);
+            ph_srv_flusso_puntatore(fp, 640, 400, PH_SRV_PUNTATORE_ESCE, 10, 20, 0);
+            ASPETTA(atomic_load(&finti.pt_muove) == mvp + 1 && atomic_load(&finti.pt_esce) == esp + 1, 4000);
+            CONTROLLA(atomic_load(&finti.pt_muove) == mvp + 1 && atomic_load(&finti.pt_esce) == esp + 1);
+            /* Barriera, non una pausa: p_stato ha un solo thread e uno spegnimento voluto dal puntatore sarebbe
+             * accodato in modo sincrono dentro sv_flusso_input, PRIMA di questa richiesta (sv_pannello_chiedi
+             * va su p_stato). Quando la richiesta e' finita, uno spegnimento che doveva esserci e' gia' contato
+             * in pan_off. Poi il pannello e' di nuovo acceso e in mano (come lo vuole il tocco che segue). */
+            int npp = n_pan_fatto;
+            ph_srv_pannello_chiedi(s, true, NULL, cb_pan_fatto, NULL);
+            ASPETTA(n_pan_fatto == npp + 1, 4000);
+            CONTROLLA(n_pan_fatto == npp + 1);
+            CONTROLLA(atomic_load(&finti.pan_off) == offp);
+            CONTROLLA(finti_pannello_evento(true, 2)); /* in mano di nuovo: il tocco lo spegne */
+            ASPETTA((ph_srv_telefono(s, &tp), tp.in_mano && tp.pannello_acceso), 4000);
+            CONTROLLA(tp.in_mano && tp.pannello_acceso);
+            ph_srv_flusso_tocco(fp, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
+            ph_srv_flusso_tocco(fp, 640, 400, PH_SRV_TOCCO_SU, 10, 10, 0, 0);
+            ASPETTA(atomic_load(&finti.pan_off) == offp + 1, 4000);
+            CONTROLLA(atomic_load(&finti.pan_off) == offp + 1);
+            npp = n_pan_fatto; /* il pannello torna acceso come lo trovano le prove dopo */
+            ph_srv_pannello_chiedi(s, true, NULL, cb_pan_fatto, NULL);
+            ASPETTA(n_pan_fatto == npp + 1, 4000);
+        }
+        int vcp = atomic_load(&finti.video_chiusi);
+        ph_srv_flusso_chiudi(fp, false);
+        ASPETTA(atomic_load(&finti.video_chiusi) == vcp + 1, 4000);
+    }
+    /* Coda piena: i MUOVE del puntatore si scartano (conta l'ultimo), l'ESCE mai. Il canale dell'input e'
+     * fermo da un tocco GIU: dietro si accodano 700 MUOVE e un ESCE. */
+    {
+        int ea_q = ev_aperto;
+        PhSrvFlusso *fq = ph_srv_flusso_apri(s, &rq, cb_flusso, NULL, &e);
+        CONTROLLA(fq != NULL);
+        ASPETTA(ev_aperto == ea_q + 1, 4000);
+        atomic_store(&finti.input_gate, true);
+        int te_q = atomic_load(&finti.tocco_tentati);
+        ph_srv_flusso_tocco(fq, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
+        ASPETTA(atomic_load(&finti.tocco_tentati) == te_q + 1, 4000);
+        int mvq = atomic_load(&finti.pt_muove), esq = atomic_load(&finti.pt_esce);
+        for (int i = 0; i < 700; i++)
+            ph_srv_flusso_puntatore(fq, 640, 400, PH_SRV_PUNTATORE_MUOVE, 10 + i % 100, 20, 0);
+        ph_srv_flusso_puntatore(fq, 640, 400, PH_SRV_PUNTATORE_ESCE, 10, 20, 0);
+        finti_apri_cancello_input();
+        ASPETTA(atomic_load(&finti.pt_esce) == esq + 1, 6000);
+        CONTROLLA(atomic_load(&finti.pt_esce) == esq + 1);
+        CONTROLLA(atomic_load(&finti.pt_muove) - mvq < 700); /* i MUOVE in eccesso sono caduti */
+        int vcq = atomic_load(&finti.video_chiusi);
+        ph_srv_flusso_chiudi(fq, false);
+        ASPETTA(atomic_load(&finti.video_chiusi) == vcq + 1, 4000);
+    }
+    /* ESCE gia' in coda quando il flusso si chiude: passa (come SU e ANNULLA); il MUOVE accodato con lui no. */
+    {
+        int ea_c = ev_aperto;
+        PhSrvFlusso *fc = ph_srv_flusso_apri(s, &rq, cb_flusso, NULL, &e);
+        CONTROLLA(fc != NULL);
+        ASPETTA(ev_aperto == ea_c + 1, 4000);
+        atomic_store(&finti.input_gate, true);
+        int te_c = atomic_load(&finti.tocco_tentati);
+        ph_srv_flusso_tocco(fc, 640, 400, PH_SRV_TOCCO_GIU, 10, 10, 1, 0);
+        ASPETTA(atomic_load(&finti.tocco_tentati) == te_c + 1, 4000);
+        int mvc = atomic_load(&finti.pt_muove), esc = atomic_load(&finti.pt_esce);
+        ph_srv_flusso_puntatore(fc, 640, 400, PH_SRV_PUNTATORE_MUOVE, 10, 20, 0);
+        ph_srv_flusso_puntatore(fc, 640, 400, PH_SRV_PUNTATORE_ESCE, 10, 20, 0);
+        int vcc = atomic_load(&finti.video_chiusi);
+        ph_srv_flusso_chiudi(fc, false);
+        finti_apri_cancello_input(); /* prima che scada la barriera della chiusura */
+        ASPETTA(atomic_load(&finti.video_chiusi) == vcc + 1, 8000);
+        CONTROLLA(atomic_load(&finti.pt_esce) == esc + 1 && atomic_load(&finti.pt_muove) == mvc);
+    }
     /* ---- Pagina e chiusura (27 nov) */
     {
         /* Flusso chiuso con la pagina in coda (la prima ferma dentro il telefono, la seconda dietro
@@ -1168,6 +1293,7 @@ int main(void)
         ASPETTA(atomic_load(&finti.video_chiusi) == vc_fp + 1 && atomic_load(&pag_fatte) == pf1 + 2, 4000);
         CONTROLLA(atomic_load(&finti.video_chiusi) == vc_fp + 1 && atomic_load(&pag_fatte) == pf1 + 2);
         CONTROLLA(atomic_load(&finti.pag_n) == pn1 + 1 && atomic_load(&pag_esito) == 1);
+        CONTROLLA((size_t)o_fp + 2 < sizeof finti.ordine); /* registro non saturo: oltre 255 non si scrive */
         CONTROLLA(atomic_load(&finti.ordine_n) >= o_fp + 2 && strncmp(finti.ordine + o_fp, "GV", 2) == 0);
     }
 

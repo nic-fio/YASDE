@@ -716,33 +716,37 @@ memoria:                                                                        
     return ph_errore(e, "messaggio di input non costruibile (memoria o testo troppo lungo)");
 
 int ph_input_tocco(PhComponente *c, uint32_t id, uint16_t larghezza, uint16_t altezza,
-                   uint8_t azione, uint16_t x, uint16_t y, uint8_t pulsanti, PhErrore *e)
+                   uint8_t azione, uint16_t x, uint16_t y, uint8_t pulsanti, uint32_t meta, PhErrore *e)
 {
     INPUT_INIZIO(PH_MSG_TOCCO)
     if (ph_msg_u32(&c->buf_in, id) || ph_msg_u16(&c->buf_in, larghezza) ||
         ph_msg_u16(&c->buf_in, altezza) || ph_msg_u8(&c->buf_in, azione) ||
-        ph_msg_u16(&c->buf_in, x) || ph_msg_u16(&c->buf_in, y) || ph_msg_u8(&c->buf_in, pulsanti))
+        ph_msg_u16(&c->buf_in, x) || ph_msg_u16(&c->buf_in, y) || ph_msg_u8(&c->buf_in, pulsanti) ||
+        ph_msg_u32(&c->buf_in, meta))
         goto memoria;
     INPUT_FINE
 }
 
 int ph_input_rotella(PhComponente *c, uint32_t id, uint16_t larghezza, uint16_t altezza,
-                     uint16_t x, uint16_t y, int16_t orizzontale, int16_t verticale, PhErrore *e)
+                     uint16_t x, uint16_t y, int16_t orizzontale, int16_t verticale, uint32_t meta,
+                     PhErrore *e)
 {
     INPUT_INIZIO(PH_MSG_ROTELLA)
     if (ph_msg_u32(&c->buf_in, id) || ph_msg_u16(&c->buf_in, larghezza) ||
         ph_msg_u16(&c->buf_in, altezza) || ph_msg_u16(&c->buf_in, x) || ph_msg_u16(&c->buf_in, y) ||
-        ph_msg_i16(&c->buf_in, orizzontale) || ph_msg_i16(&c->buf_in, verticale))
+        ph_msg_i16(&c->buf_in, orizzontale) || ph_msg_i16(&c->buf_in, verticale) ||
+        ph_msg_u32(&c->buf_in, meta))
         goto memoria;
     INPUT_FINE
 }
 
 int ph_input_tasto(PhComponente *c, uint32_t id, bool giu, uint32_t codice, uint32_t meta,
-                   PhErrore *e)
+                   uint32_t scancode, PhErrore *e)
 {
     INPUT_INIZIO(PH_MSG_TASTO)
     if (ph_msg_u32(&c->buf_in, id) || ph_msg_u8(&c->buf_in, giu ? 0 : 1) ||
-        ph_msg_u32(&c->buf_in, codice) || ph_msg_u32(&c->buf_in, meta))
+        ph_msg_u32(&c->buf_in, codice) || ph_msg_u32(&c->buf_in, meta) ||
+        ph_msg_u32(&c->buf_in, scancode))
         goto memoria;
     INPUT_FINE
 }
@@ -765,6 +769,23 @@ int ph_input_pizzico(PhComponente *c, uint32_t id, uint16_t larghezza, uint16_t 
     if (ph_msg_u32(&c->buf_in, id) || ph_msg_u16(&c->buf_in, larghezza) ||
         ph_msg_u16(&c->buf_in, altezza) || ph_msg_u8(&c->buf_in, fase) || ph_msg_u16(&c->buf_in, x) ||
         ph_msg_u16(&c->buf_in, y) || ph_msg_i16(&c->buf_in, passo))
+        goto memoria;
+    INPUT_FINE
+}
+
+int ph_input_puntatore(PhComponente *c, uint32_t id, uint16_t larghezza, uint16_t altezza, uint8_t azione,
+                       uint16_t x, uint16_t y, uint32_t meta, PhErrore *e)
+{
+    /* Come per il pizzico: argomenti controllati prima di prendere qualunque
+     * lock; se non validi non si manda nulla. */
+    if (azione > PH_PUNTATORE_ESCE)
+        return ph_errore(e, "puntatore: azione %u sconosciuta", (unsigned)azione);
+    if (larghezza == 0 || altezza == 0 || x >= larghezza || y >= altezza)
+        return ph_errore(e, "puntatore: posizione fuori dal video"); /* mai le coordinate */
+    INPUT_INIZIO(PH_MSG_PUNTATORE)
+    if (ph_msg_u32(&c->buf_in, id) || ph_msg_u16(&c->buf_in, larghezza) ||
+        ph_msg_u16(&c->buf_in, altezza) || ph_msg_u8(&c->buf_in, azione) || ph_msg_u16(&c->buf_in, x) ||
+        ph_msg_u16(&c->buf_in, y) || ph_msg_u32(&c->buf_in, meta))
         goto memoria;
     INPUT_FINE
 }

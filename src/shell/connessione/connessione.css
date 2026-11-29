@@ -48,3 +48,9 @@ entry.ph-connessione-codice {
   font-size: 12px;
   color: var(--ph-testo-2);
 }
+
+/* «Cancel» (modo «altro telefono»): stesso aspetto di «Cerca di nuovo»
+ * (ph-ghost ph-bordato); la classe serve solo a distinguerlo. */
+button.ph-connessione-annulla {
+  min-width: 0;
+}

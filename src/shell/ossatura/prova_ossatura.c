@@ -303,6 +303,101 @@ static void prova_conversioni(void)
 }
 #endif
 
+static PhCfgTelefoni *elenco_prova(const char *const *nomi, const char *const *seriali, size_t n)
+{
+    PhCfgTelefoni *t = g_new0(PhCfgTelefoni, 1);
+    ph_cfg_telefoni_predefiniti(t);
+    for (size_t i = 0; i < n; i++) {
+        g_strlcpy(t->voci[i].seriale, seriali[i], sizeof t->voci[i].seriale);
+        g_strlcpy(t->voci[i].nome, nomi[i], sizeof t->voci[i].nome);
+    }
+    t->n = n;
+    return t;
+}
+
+/* Menu dei telefoni (YASDE 2.4): nomi, segno dell'attivo, nomi doppi, voce «altro». */
+static void prova_menu_telefoni(void)
+{
+    const char *nomi[] = {"Pixel", "Tab", "Pixel", "Pixel", ""};
+    const char *ser[] = {"R5CT0000001", "R5CT0000002", "R5CT0000003", "R5CT0000004", "R5CT0000005"};
+    PhCfgTelefoni *t = elenco_prova(nomi, ser, 5);
+    PhMenuTelefoni *m = g_new0(PhMenuTelefoni, 1);
+
+    ph_ossatura_menu_telefoni(t, "R5CT0000003", false, "Telefono", m);
+    CONTROLLA(m->n == 5);
+    CONTROLLA(strcmp(m->voci[0].etichetta, "Pixel") == 0);
+    CONTROLLA(strcmp(m->voci[1].etichetta, "Tab") == 0);
+    CONTROLLA(strcmp(m->voci[2].etichetta, "Pixel (2)") == 0); /* il secondo omonimo */
+    CONTROLLA(strcmp(m->voci[3].etichetta, "Pixel (3)") == 0);
+    CONTROLLA(strcmp(m->voci[4].etichetta, "Telefono") == 0);  /* nome vuoto */
+    for (size_t i = 0; i < 5; i++)
+        CONTROLLA(m->voci[i].indice == i && m->voci[i].attivo == (i == 2)); /* solo l'attivo e' segnato */
+    CONTROLLA(m->altro_attiva);
+    /* Il numero di serie non compare mai tra le etichette. */
+    for (size_t i = 0; i < 5; i++)
+        CONTROLLA(strstr(m->voci[i].etichetta, "R5CT") == NULL);
+
+    /* Nessun attivo (ancora nessun telefono collegato), o seriale ignoto: nessuna voce segnata. */
+    ph_ossatura_menu_telefoni(t, "", false, "Telefono", m);
+    for (size_t i = 0; i < 5; i++)
+        CONTROLLA(!m->voci[i].attivo);
+    ph_ossatura_menu_telefoni(t, NULL, false, "Telefono", m);
+    CONTROLLA(m->n == 5 && !m->voci[0].attivo && m->altro_attiva);
+    ph_ossatura_menu_telefoni(t, "altro", false, "Telefono", m);
+    for (size_t i = 0; i < 5; i++)
+        CONTROLLA(!m->voci[i].attivo);
+
+    /* Modo «altro telefono»: nessuno e' attivo (anche se si dice il contrario) e la voce e' inattiva. */
+    ph_ossatura_menu_telefoni(t, "R5CT0000003", true, "Telefono", m);
+    CONTROLLA(m->n == 5 && !m->altro_attiva);
+    for (size_t i = 0; i < 5; i++)
+        CONTROLLA(!m->voci[i].attivo);
+
+    /* Nessun telefono abbinato: solo «altro», inattiva (la scheda e' gia' la prima installazione). */
+    PhCfgTelefoni *v = elenco_prova(nomi, ser, 0);
+    ph_ossatura_menu_telefoni(v, "", false, "Telefono", m);
+    CONTROLLA(m->n == 0 && !m->altro_attiva);
+    ph_ossatura_menu_telefoni(NULL, "", false, "Telefono", m);
+    CONTROLLA(m->n == 0 && !m->altro_attiva);
+    g_free(v);
+
+    /* Il nome viene dal telefono (ostile): controllo e UTF-8 non valido si rendono innocui. */
+    const char *brutti[] = {"A\nB\x01" "C", "\xff\xfe", "  "};
+    PhCfgTelefoni *b = elenco_prova(brutti, ser, 3);
+    ph_ossatura_menu_telefoni(b, "", false, "Telefono", m);
+    CONTROLLA(strcmp(m->voci[0].etichetta, "A B C") == 0);
+    CONTROLLA(g_utf8_validate(m->voci[1].etichetta, -1, NULL));
+    CONTROLLA(strcmp(m->voci[2].etichetta, "Telefono") == 0); /* solo spazi = nome vuoto */
+    g_free(b);
+
+    /* C1, direzione del testo e separatori di riga diventano spazi. */
+    const char *speciali[] = {"A\xc2\x85" "B", "X\xe2\x80\xae" "Y\xe2\x81\xa7" "Z", "L\xe2\x80\xa8" "M"};
+    PhCfgTelefoni *sp = elenco_prova(speciali, ser, 3);
+    ph_ossatura_menu_telefoni(sp, "", false, "Telefono", m);
+    CONTROLLA(strcmp(m->voci[0].etichetta, "A B") == 0);
+    CONTROLLA(strcmp(m->voci[1].etichetta, "X Y Z") == 0);
+    CONTROLLA(strcmp(m->voci[2].etichetta, "L M") == 0);
+    g_free(sp);
+
+    /* 127 byte non validi (il massimo del campo nome): ogni byte diventa U+FFFD (3 byte), il
+     * testo si taglia a un confine di carattere dentro il limite e resta UTF-8 valido. */
+    char lungo[PH_CFG_LUN_NOME];
+    memset(lungo, '\xff', sizeof lungo - 1);
+    lungo[0] = 'a'; /* 1 + 3k byte: un taglio alla cieca a 255 cadrebbe in mezzo a un carattere */
+    lungo[sizeof lungo - 1] = '\0';
+    const char *lunghi[] = {lungo, lungo};
+    PhCfgTelefoni *lg = elenco_prova(lunghi, ser, 2);
+    ph_ossatura_menu_telefoni(lg, "", false, "Telefono", m);
+    for (size_t i = 0; i < 2; i++) {
+        CONTROLLA(g_utf8_validate(m->voci[i].etichetta, -1, NULL));
+        CONTROLLA(strlen(m->voci[i].etichetta) < sizeof m->voci[i].etichetta && strlen(m->voci[i].etichetta) > 200);
+    }
+    CONTROLLA(strstr(m->voci[1].etichetta, " (2)") != NULL); /* il suffisso degli omonimi c'e' ancora */
+    g_free(lg);
+    g_free(m);
+    g_free(t);
+}
+
 int main(void)
 {
     ph_risorse_ossatura_register_resource();
@@ -319,6 +414,7 @@ int main(void)
     prova_vista();
     prova_schermo_spento();
     prova_scala_testo();
+    prova_menu_telefoni();
 #if PH_OSSATURA_SERVIZI_VERI
     prova_conversioni();
 #endif

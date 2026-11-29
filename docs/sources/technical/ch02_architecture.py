@@ -79,7 +79,7 @@ S4 = p("This is the path of a user action, to fix the picture before the details
         "GTK delivers the pointer event to the window surface; the shell turns it into a " + c("PhSrvInput") + " in the video's own coordinates and calls " + c("sv_flusso_input") + ".",
         "If the stream is active and the video size matches, the phone panel is switched off if the phone is “in hand”, then the event is queued on the input pool.",
         c("ph_input_tocco") + " writes a " + c("TOCCO") + " message (type " + c("0x50") + ") on the " + c("input") + " channel, with the video size it was computed on.",
-        "On the phone, " + c("Input") + " reads it, drops it if the size is stale, scales it to the virtual display and injects a " + c("MotionEvent") + " touchscreen event on that display.",
+        "On the phone, " + c("Input") + " reads it, drops it if the size is stale, scales it to the virtual display and injects a " + c("MotionEvent") + " on that display (a mouse event for a mouse or touchpad, a finger event for the touchscreen of the PC).",
         "The app draws; the virtual display feeds the encoder; a H.264 packet travels the " + c("video:<id>") + " channel back; the reader thread decodes it with FFmpeg and hands the frame to GTK (as a DMA-BUF texture with VA-API; copied to memory first with the Vulkan via, used only where VA-API is missing).",
     ])
 

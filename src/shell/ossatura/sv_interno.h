@@ -111,6 +111,8 @@ struct SvSessione {
     bool attiva;               /* false da in_perdita in poi: nessun uso nuovo */
     int uso;                   /* chi sta usando c, d, a adesso */
     GList *ricerche;           /* SvRicerca*, sv_file.c */
+    int annulli_in_corso;      /* ricerche gia' tolte dall'elenco da una loro richiamata, che sta ancora
+                                  chiamando ph_dati_cerca_annulla (s->m, s->cv): lo smontaggio le aspetta */
     bool appunti_aperti, ascolto_pannello;
     bool ascolto_controlli;    /* l'ascolto dell'evento 0x8e e' registrato (s->m) */
     atomic_bool prima_notifiche; /* la prossima lettura delle notifiche e' la prima della sessione */
@@ -141,6 +143,11 @@ struct Sv {
     /* Profilo e preferenze: solo il thread GTK. */
     char seriale_gtk[PH_CFG_LUN_SERIALE];
     bool profilo_ok_gtk;
+    /* Menu dei telefoni (YASDE 2.4): telefono scelto alla creazione ("" = nessuno) e modo
+     * «collega un altro telefono». Il seriale e' un dato personale: resta qui dentro (thread
+     * GTK) e non esce mai in un log. */
+    char seriale_voluto[PH_CFG_LUN_SERIALE];
+    bool telefono_nuovo;
     bool pref_ok;
 
     /* Thread di lavoro. Ogni pool ha un ruolo (sv_core.c, sv_lavoro). */
@@ -244,7 +251,11 @@ void sv_tel_leggi(void *b, PhSrvLavoro *l, const char *percorso, size_t massimo)
 void sv_tel_memoria(void *b, PhSrvLavoro *l);
 /* Annulla le ricerche rimaste aperte della sessione (prima di restituire il
  * prestito). Dal gestore, senza lucchetti, la sessione non e' piu' usata. */
-void sv_file_teardown(SvSessione *s);
+/* false se un annullamento di ricerca fatto da una richiamata non e' finito in tempo (vedi sv_file.c):
+ * la richiamata in ritardo toccera' ancora la sessione, che quindi non va liberata. */
+bool sv_file_teardown(SvSessione *s);
+/* Solo per le prove: quante volte sv_file_teardown e' entrato in attesa di un annullamento. */
+extern atomic_int sv_prova_annulli_attesa_n;
 
 /* ---- sv_tr.c: trasferimenti -------------------------------------------------- */
 int sv_tr_accoda(void *b, PhSrvVerso verso, const char *origine, const char *cartella, PhErrore *e);
@@ -317,6 +328,8 @@ void sv_abbina_chiudi(Sv *sv);
 /* Conta i telefoni gia' noti (telefoni.toml); -1 se non si legge. Nessun dato
  * personale esce da qui: solo il numero. */
 int sv_telefoni_noti(void);
+/* Solo per le prove: attesa degli annullamenti di ricerca allo smontaggio, in ms (2000). */
+extern int sv_prova_annulli_attesa_ms;
 /* Solo per le prove: attesa massima in secondi (predefinita PH_SRV_ABB_LIMITE_S). */
 extern int sv_prova_abb_limite_s;
 

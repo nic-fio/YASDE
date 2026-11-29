@@ -69,3 +69,32 @@ button.ph-ossatura-wc:hover {
 .ph-ossatura-demo-sfondo {
   background-image: linear-gradient(135deg, #0e2638, #1a625f);
 }
+
+/* Menu dei telefoni (YASDE 2.4): un GtkPopover, superficie propria. Il contenuto e' una
+ * superficie "vetro scuro" (porta le variabili --ph-*); il popover non disegna nulla suo. */
+popover.ph-ossatura-menu > contents {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.ph-ossatura-menu .ph-menu {
+  box-shadow: none;
+  min-width: 220px;
+}
+
+.ph-ossatura-menu button.ph-riga:disabled {
+  color: var(--ph-testo-3);
+}
+
+.ph-ossatura-menu-segno {
+  color: var(--ph-accento-testo);
+  font-weight: 600;
+}
+
+separator.ph-ossatura-menu-sep {
+  background-color: var(--ph-separatore);
+  min-height: 1px;
+  margin: 4px 2px;
+}

@@ -368,8 +368,12 @@ static bool ricerca_reclama(Ricerca *r)
 {
     g_mutex_lock(&r->s->m);
     GList *p = g_list_find(r->s->ricerche, r);
-    if (p != NULL)
+    if (p != NULL) {
         r->s->ricerche = g_list_delete_link(r->s->ricerche, p);
+        /* Da qui la ricerca non e' piu' nell'elenco: lo smontaggio non la vede. Finche' chi l'ha
+         * reclamata non ha finito ph_dati_cerca_annulla, lo smontaggio aspetta (sv_file_teardown). */
+        r->s->annulli_in_corso++;
+    }
     g_mutex_unlock(&r->s->m);
     return p != NULL;
 }
@@ -395,13 +399,25 @@ static void ricerca_chiudi_reclamata(Ricerca *r, PhSrvEsito esito, const char *f
     ricerca_libera(r);
 }
 
+/* Chi ha reclamato la ricerca (ricerca_reclama) l'ha annullata: lo smontaggio puo' proseguire. */
+static void ricerca_annullo_finito(SvSessione *s)
+{
+    g_mutex_lock(&s->m);
+    s->annulli_in_corso--;
+    g_cond_broadcast(&s->cv);
+    g_mutex_unlock(&s->m);
+}
+
 static void su_trovato(const char *percorso, bool cartella, void *u)
 {
     Ricerca *r = u;
     if (ph_servizi_lavoro_annullato(r->l) || atomic_load(&r->sv->chiusura)) {
         /* Chi ha chiesto ha rinunciato: si ferma la ricerca sul telefono. */
-        if (ricerca_reclama(r))
+        if (ricerca_reclama(r)) {
+            SvSessione *s = r->s; /* r si libera in ricerca_chiudi_reclamata */
             ricerca_chiudi_reclamata(r, PH_SRV_ESITO_ERRORE, NULL);
+            ricerca_annullo_finito(s);
+        }
         return;
     }
     char *p = strdup(percorso);
@@ -431,8 +447,10 @@ static void su_fine(PhDatiCercaMotivo motivo, void *u)
     /* Il diritto di annullare l'ha chi la toglie dall'elenco: se e' gia'
      * andata (sessione che si chiude, annullamento) ci pensa lui. */
     if (ricerca_reclama(r)) {
+        SvSessione *s = r->s; /* r si libera qui sotto */
         ph_dati_cerca_annulla(r->r); /* lecita dal proprio avviso, va fatta sempre */
         ricerca_libera(r);
+        ricerca_annullo_finito(s);
     }
 }
 
@@ -530,15 +548,41 @@ void sv_tel_cerca(void *b, PhSrvLavoro *l, const char *cartella, const char *tes
 /* Prima di restituire il prestito: le ricerche aperte si annullano (regola 4).
  * Il gestore chiama questa quando nessuno usa piu' la sessione, quindi nessuno
  * ne aggiunge; le richiamate possono ancora togliersi da sole. */
-void sv_file_teardown(SvSessione *s)
+/* Attesa massima degli annullamenti fatti dalle richiamate delle ricerche (ph_dati_cerca_annulla
+ * dalla propria richiamata torna subito, dati.h: in pratica l'attesa e' di microsecondi). */
+int sv_prova_annulli_attesa_ms = 2000;
+atomic_int sv_prova_annulli_attesa_n = 0;
+
+bool sv_file_teardown(SvSessione *s)
 {
+    bool pulito = true;
     g_mutex_lock(&s->m);
     GList *tutte = s->ricerche;
     s->ricerche = NULL;
+    /* Le ricerche gia' tolte dall'elenco da una loro richiamata (fine, o rinuncia di chi aveva
+     * chiesto) stanno ancora per chiamare ph_dati_cerca_annulla: il prestito non si restituisce
+     * finche' non l'hanno fatto, altrimenti ph_dati_chiudi troverebbe una ricerca aperta e la
+     * sessione finirebbe nei residui del collegamento. L'attesa libera s->m (la richiamata lo
+     * prende per segnalare) e ha un limite: scaduto, riga generica su stderr e si prosegue, ma
+     * la sessione NON e' pulita: la richiamata in ritardo arrivera' comunque e tocchera' ancora
+     * `s`, quindi chi smonta non deve liberarla (vedi sessione_smonta). */
+    gint64 scade = g_get_monotonic_time() + (gint64)sv_prova_annulli_attesa_ms * 1000;
+    if (s->annulli_in_corso > 0)
+        atomic_fetch_add(&sv_prova_annulli_attesa_n, 1); /* solo per le prove: «sono in attesa» */
+    while (s->annulli_in_corso > 0) {
+        if (!g_cond_wait_until(&s->cv, &s->m, scade)) {
+            if (s->annulli_in_corso > 0) {
+                fprintf(stderr, "YASDE 2.4: un annullamento di ricerca non e' finito in tempo alla chiusura\n");
+                pulito = false;
+            }
+            break;
+        }
+    }
     g_mutex_unlock(&s->m);
     for (GList *p = tutte; p != NULL; p = p->next)
         ricerca_chiudi_reclamata(p->data, PH_SRV_ESITO_NON_COLLEGATO, NULL);
     g_list_free(tutte);
+    return pulito;
 }
 
 #endif

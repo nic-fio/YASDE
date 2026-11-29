@@ -21,3 +21,4 @@
 "Indirizzo IP e porta" = "IP address and port"
 "Cerca di nuovo" = "Search again"
 "Abbina" = "Pair"
+"Collega un altro telefono" = "Connect another phone"

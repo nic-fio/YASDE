@@ -1,0 +1,47 @@
+package it.yasde;
+
+/** Prova su JVM della tabella codice Android -> posizione fisica (TastiLinux), da conoscenza dei KEY_* di Linux. */
+public final class ProvaTasti {
+    private static int falliti;
+
+    private static void controlla(boolean ok, String nome) {
+        System.out.println((ok ? "ok      " : "FALLITA ") + nome);
+        if (!ok) falliti++;
+    }
+
+    private static boolean e(int android, int linux) {
+        return TastiLinux.scancode(android) == linux;
+    }
+
+    public static void main(String[] args) {
+        // Valori attesi scritti qui a mano (non ricavati dalla tabella): KEY_* di linux/input-event-codes.h.
+        controlla(e(29, 30) && e(30, 48) && e(31, 46) && e(32, 32) && e(33, 18) && e(34, 33), "lettere A B C D E F");
+        controlla(e(54, 44) && e(53, 21) && e(52, 45) && e(51, 17) && e(37, 23) && e(48, 20), "lettere Z Y X W (non alfabetico), I e T");
+        controlla(e(43, 24) && e(44, 25) && e(40, 38) && e(46, 19) && e(47, 31) && e(45, 16), "lettere O P L R S Q");
+        boolean tutte = true;
+        // Le 26 lettere: posizioni distinte, tutte non zero.
+        java.util.Set<Integer> viste = new java.util.HashSet<Integer>();
+        for (int c = TastiLinux.A_A; c <= TastiLinux.A_Z; c++) {
+            int v = TastiLinux.scancode(c);
+            if (v == 0 || !viste.add(v)) tutte = false;
+        }
+        controlla(tutte && viste.size() == 26, "26 lettere con 26 posizioni distinte e non nulle");
+        controlla(e(7, 11) && e(8, 2) && e(9, 3) && e(16, 10), "cifre 0 1 2 9 (KEY_0 = 11, KEY_1 = 2)");
+        controlla(e(66, 28) && e(67, 14) && e(61, 15) && e(111, 1) && e(62, 57), "Invio, Backspace, Tab, Esc, spazio");
+        controlla(e(19, 103) && e(20, 108) && e(21, 105) && e(22, 106), "frecce su giu' sinistra destra");
+        controlla(e(124, 110) && e(112, 111) && e(122, 102) && e(123, 107) && e(92, 104) && e(93, 109), "Ins, Canc, Inizio, Fine, PagSu, PagGiu'");
+        controlla(e(131, 59) && e(140, 68) && e(141, 87) && e(142, 88), "F1, F10, F11, F12");
+        controlla(e(69, 12) && e(70, 13) && e(71, 26) && e(72, 27) && e(73, 43) && e(74, 39) && e(75, 40) && e(55, 51) && e(56, 52) && e(76, 53) && e(68, 41),
+                "punteggiatura US: - = [ ] \\ ; ' , . / `");
+        controlla(e(59, 42) && e(60, 54) && e(113, 29) && e(114, 97) && e(57, 56) && e(58, 100), "Maiusc, Ctrl, Alt sinistri e destri");
+        controlla(e(144, 82) && e(145, 79) && e(146, 80) && e(147, 81) && e(148, 75) && e(149, 76) && e(150, 77) && e(151, 71) && e(152, 72) && e(153, 73),
+                "tastierino 0-9");
+        controlla(e(4, 158), "Indietro (KEY_BACK)");
+        controlla(e(0, 0) && e(-1, 0) && e(3, 0) && e(26, 0) && e(143, 0) && e(154, 0) && e(100000, 0) && e(Integer.MIN_VALUE, 0),
+                "codici non in tabella o fuori intervallo: 0");
+        controlla(TastiLinux.valido(30) && TastiLinux.valido(0x2ff) && !TastiLinux.valido(0) && !TastiLinux.valido(-5) && !TastiLinux.valido(0x300),
+                "posizione dal PC usabile solo tra 1 e KEY_MAX; 0 = ricava dalla tabella");
+        System.out.println("falliti: " + falliti);
+        if (falliti > 0) System.exit(1);
+    }
+}

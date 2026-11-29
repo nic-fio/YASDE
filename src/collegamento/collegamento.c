@@ -6,6 +6,7 @@
  * Il thread e' l'unico che cambia stato, crea e distrugge le sessioni. */
 #include "collegamento/collegamento.h"
 
+#include <arpa/inet.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -87,6 +88,11 @@ struct PhCollegamento {
     char host_nonab[64];        /* host che ha risposto "non abbinato" (per trovare il suo abbinamento) */
     int trovati;
     bool arbitraria;
+    /* Modo «collega un altro telefono» (solo del thread). */
+    bool modo_nuovo;            /* telefono_nuovo: i telefoni gia' noti non si collegano */
+    char solo_host[64];         /* dopo l'abbinamento: l'unico indirizzo accettato, finche' non c'e' un collegamento */
+    bool scartato_noto;         /* l'ultimo prova_candidato ha scartato un telefono gia' noto */
+    const PhCfgTelefoni *escludi_noti; /* solo durante tentativo(): i noti da scartare dopo la lettura del seriale */
 };
 
 /* ---- Piccole utilita' --------------------------------------------------------*/
@@ -406,6 +412,32 @@ static bool leggi_indirizzo(const char *testo, char *host, size_t cap, uint16_t 
     return true;
 }
 
+/* Forma canonica di un indirizzo (IPv4 o IPv6, con o senza parentesi, IPv4 mappato in
+ * IPv6 ridotto a IPv4) per confrontare lo stesso indirizzo scritto in grafie diverse. Se
+ * non e' un indirizzo numerico (un nome) si copia com'e'. */
+static void normalizza_host(const char *in, char *out, size_t cap) {
+    char t[64];
+    copia(t, sizeof t, in);
+    size_t n = strlen(t);
+    if (n >= 2 && t[0] == '[' && t[n - 1] == ']') {
+        memmove(t, t + 1, n - 2);
+        t[n - 2] = '\0';
+    }
+    unsigned char b[16];
+    if (inet_pton(AF_INET, t, b) == 1) {
+        inet_ntop(AF_INET, b, out, (socklen_t)cap);
+    } else if (inet_pton(AF_INET6, t, b) == 1) {
+        static const unsigned char mappato[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+        if (memcmp(b, mappato, sizeof mappato) == 0)
+            inet_ntop(AF_INET, b + 12, out, (socklen_t)cap);
+        else
+            inet_ntop(AF_INET6, b, out, (socklen_t)cap);
+    } else {
+        copia(out, cap, t);
+    }
+    out[cap - 1] = '\0';
+}
+
 /* ---- Un tentativo di collegamento ------------------------------------------------*/
 typedef enum { T_OK, T_PROSSIMO, T_FERMA, T_NON_ABBINATO } Esito;
 
@@ -456,6 +488,20 @@ static Esito prova_candidato(PhCollegamento *c, const char *host, uint16_t porta
         sessione_distruggi(s);
         copia(c->motivo_t, sizeof c->motivo_t, ph_t("in rete c'e' un altro telefono, non quello di prima"));
         return T_PROSSIMO;
+    }
+    /* Telefono nuovo: il nome mDNS o l'indirizzo non lo hanno tradito come noto, ma il
+     * seriale si'. Si scarta qui, prima del componente: il telefono resta com'e'
+     * (la connessione ADB si chiude con la sessione). */
+    if (c->escludi_noti) {
+        for (size_t i = 0; i < c->escludi_noti->n; i++) {
+            if (strcmp(c->escludi_noti->voci[i].seriale, s->tel.seriale) == 0) {
+                sessione_distruggi(s);
+                c->scartato_noto = true;
+                /* motivo_t resta «nessun telefono trovato in rete»: un testo nuovo
+                 * andrebbe nel catalogo data/, che non e' di questo pezzo */
+                return T_PROSSIMO;
+            }
+        }
     }
     if (fermati(c)) {
         sessione_distruggi(s);
@@ -573,10 +619,23 @@ static Esito tentativo(PhCollegamento *c, Sessione **fuori) {
     char host_diretto[64] = "";
     uint16_t porta_diretta = 0;
     bool diretto = false;
+    /* Prima del primo collegamento, in modo nuovo: i noti sono esclusi, a meno che
+     * l'abbinamento non abbia gia' scelto il telefono (solo_host). */
+    bool escludi = c->modo_nuovo && !c->seriale_atteso[0] && !c->solo_host[0];
+    bool solo_host = !c->seriale_atteso[0] && c->solo_host[0];
+    bool scoperta_ok = false; /* la scoperta e' girata: «nessun telefono nuovo» e' un fatto, non un guasto */
+    int fallimenti = 0;       /* candidati nuovi provati e falliti per un altro motivo: si riprova */
+    if (escludi) c->escludi_noti = noti;
+    /* Modo nuovo con l'elenco dei noti illeggibile: non si sa chi e' nuovo, quindi nessun
+     * candidato si prova (un telefono gia' abbinato riceverebbe il componente). */
+    if (escludi && !puo_salvare) {
+        es = T_PROSSIMO;
+        goto fine;
+    }
 
     /* 1. ultimo indirizzo del telefono atteso (o del piu' recente) */
     const PhCfgTelefonoNoto *scelto = NULL;
-    for (size_t i = 0; i < noti->n; i++) {
+    for (size_t i = 0; i < noti->n && !escludi && !solo_host; i++) {
         const PhCfgTelefonoNoto *v = &noti->voci[i];
         if (c->seriale_atteso[0]) {
             if (strcmp(v->seriale, c->seriale_atteso) == 0) scelto = v;
@@ -607,12 +666,41 @@ static Esito tentativo(PhCollegamento *c, Sessione **fuori) {
         es = T_PROSSIMO;
         goto fine;
     }
+    scoperta_ok = true;
+    if (solo_host) {
+        /* La scoperta puo' mostrare il telefono abbinato con un'altra famiglia di indirizzi
+         * (preferisce IPv4) o con un altro indirizzo: se nessuno e' all'indirizzo atteso
+         * questo giro vale come «telefono nuovo», altrimenti si resterebbe in CERCO per
+         * sempre. Il prossimo giro riprova prima con l'indirizzo. */
+        bool trovato = false;
+        for (int i = 0; i < n && !trovato; i++) {
+            char h[64];
+            if (trovati[i].abbinamento) continue;
+            normalizza_host(trovati[i].indirizzo, h, sizeof h);
+            trovato = strcmp(h, c->solo_host) == 0;
+        }
+        if (!trovato) {
+            solo_host = false;
+            escludi = true;
+            if (!puo_salvare) { /* elenco illeggibile: niente candidati, come sopra */
+                scoperta_ok = false;
+                es = T_PROSSIMO;
+                goto fine;
+            }
+            c->escludi_noti = noti;
+        }
+    }
     Candidato cand[MAX_CANDIDATI];
     int nc = 0;
     bool qualcuno_noto = false;
     int visti = 0; /* telefoni in collegamento, senza doppioni sull'indirizzo gia' provato */
     for (int i = 0; i < n && nc < MAX_CANDIDATI; i++) {
         if (trovati[i].abbinamento) continue;
+        if (solo_host) {
+            char h[64];
+            normalizza_host(trovati[i].indirizzo, h, sizeof h);
+            if (strcmp(h, c->solo_host) != 0) continue;
+        }
         visti++;
         if (diretto && trovati[i].porta == porta_diretta &&
             strcmp(trovati[i].indirizzo, host_diretto) == 0)
@@ -634,6 +722,10 @@ static Esito tentativo(PhCollegamento *c, Sessione **fuori) {
                 k->noto = true;
                 k->visto = v->visto;
             }
+        }
+        if (escludi && k->noto) {
+            visti--; /* un telefono gia' noto non e' un candidato: nemmeno nel conteggio */
+            continue;
         }
         if (c->seriale_atteso[0]) {
             /* ricollegamento: solo lo stesso telefono (o uno di cui il nome non dice nulla,
@@ -670,6 +762,7 @@ static Esito tentativo(PhCollegamento *c, Sessione **fuori) {
             es = T_FERMA;
             break;
         }
+        c->scartato_noto = false;
         es = prova_candidato(c, cand[i].host, cand[i].porta, fuori);
         if (es == T_NON_ABBINATO) {
             nonab = true;
@@ -678,10 +771,15 @@ static Esito tentativo(PhCollegamento *c, Sessione **fuori) {
             continue;
         }
         if (es != T_PROSSIMO) break;
+        if (!c->scartato_noto) fallimenti++;
     }
 
 fine:
+    c->escludi_noti = NULL;
     if (es == T_PROSSIMO && nonab) es = T_NON_ABBINATO;
+    /* Modo nuovo: ne' nuovi ne' guasti (solo noti scartati, o nessuno in rete) =
+     * non c'e' nulla da collegare, si aspetta l'abbinamento come alla prima installazione. */
+    if (es == T_PROSSIMO && escludi && scoperta_ok && fallimenti == 0) es = T_NON_ABBINATO;
     if (es == T_OK) registra_telefono(c, noti, puo_salvare, *fuori);
     free(noti);
     return es;
@@ -832,6 +930,10 @@ static void gestisci_non_abbinato(PhCollegamento *c) {
         } else if (ph_abbinamento_esegui(host, porta, codice, c->chiave,
                                          c->o.timeout_abbinamento_ms, &e) == 0) {
             riuscito = true;
+            /* Da qui l'unico telefono accettato e' quello appena abbinato (anche se e'
+             * gia' noto): ha l'indirizzo del servizio di abbinamento. Solo in modo nuovo
+             * e solo prima di un collegamento. */
+            if (c->modo_nuovo && !c->seriale_atteso[0]) normalizza_host(host, c->solo_host, sizeof c->solo_host);
             copia(m, sizeof m, ph_t("abbinamento riuscito: mi collego"));
         } else {
             /* il testo di e puo' contenere l'indirizzo: frase propria */
@@ -911,6 +1013,7 @@ static void *thread_principale(void *arg) {
             bool stop = c->stop;
             pthread_mutex_unlock(&c->m);
             copia(c->seriale_atteso, sizeof c->seriale_atteso, s->tel.seriale);
+            c->solo_host[0] = '\0';
             bool bl = atomic_load(&s->bloccato); /* letto una volta: e' lo stato annunciato */
             if (!stop) {
                 char m[192];
@@ -991,6 +1094,12 @@ PhCollegamento *ph_col_avvia(const PhColOpzioni *o, PhErrore *e) {
         ph_errore(e, "collegamento: manca il percorso del jar del componente");
         return NULL;
     }
+    /* Un seriale che non ci sta nel campo non corrisponderebbe mai a nessun telefono:
+     * meglio dirlo subito che troncarlo in silenzio. */
+    if (o->seriale_voluto && strlen(o->seriale_voluto) >= PH_CFG_LUN_SERIALE) {
+        ph_errore(e, "collegamento: seriale voluto troppo lungo");
+        return NULL;
+    }
     riprova_residui();
     PhCollegamento *c = calloc(1, sizeof *c);
     if (!c) {
@@ -1021,6 +1130,13 @@ PhCollegamento *ph_col_avvia(const PhColOpzioni *o, PhErrore *e) {
     }
     c->o.jar_locale = c->jar;
     c->o.percorso_chiave = c->percorso_chiave;
+    /* I due campi nuovi si traducono in stato del thread: niente puntatori di chi chiama
+     * da conservare. telefono_nuovo vince su seriale_voluto. Il seriale voluto riusa
+     * seriale_atteso: e' esattamente la regola del ricollegamento, dal primo tentativo. */
+    c->o.seriale_voluto = NULL;
+    c->modo_nuovo = o->telefono_nuovo;
+    if (!o->telefono_nuovo && o->seriale_voluto && o->seriale_voluto[0])
+        copia(c->seriale_atteso, sizeof c->seriale_atteso, o->seriale_voluto);
     pthread_condattr_t at;
     pthread_condattr_init(&at);
     pthread_condattr_setclock(&at, CLOCK_MONOTONIC);

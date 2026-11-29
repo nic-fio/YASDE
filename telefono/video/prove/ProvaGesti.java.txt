@@ -18,7 +18,8 @@ public final class ProvaGesti {
         List<String> r = new ArrayList<String>();
         for (Gesti.Cmd c : l) {
             String nome = c.tipo == Gesti.TOCCO_GIU ? "giu" : c.tipo == Gesti.TOCCO_MUOVI ? "muovi" : c.tipo == Gesti.TOCCO_SU ? "su"
-                    : c.tipo == Gesti.TOCCO_ANNULLA ? "annulla" : "pz" + c.mosse.get(0).tipo;
+                    : c.tipo == Gesti.TOCCO_ANNULLA ? "annulla" : c.tipo == Gesti.HOVER_ENTRA ? "entra" : c.tipo == Gesti.HOVER_MUOVI ? "hmuovi"
+                    : c.tipo == Gesti.HOVER_ESCE ? "esce" : "pz" + c.mosse.get(0).tipo;
             r.add(nome + "@" + (c.sessione == a ? "A" : c.sessione == b ? "B" : "?"));
         }
         return r.toString();
@@ -160,6 +161,88 @@ public final class ProvaGesti {
             controlla(ev(Gesti.eventiMouse(Gesti.TOCCO_SU, pul)).equals("[12/0/" + p + ", 1/0/0]"), n + " su: BUTTON_RELEASE poi UP a pulsante 0");
             controlla(ev(Gesti.eventiMouse(Gesti.TOCCO_ANNULLA, pul)).equals("[3/0/0]"), n + " annulla: solo CANCEL a pulsante 0, nessun BUTTON_RELEASE");
         }
+        // ---- versione 4: sinistro da mouse (bit 7) ----
+        controlla(Gesti.pulsanteDi(0x81) == Gesti.SINISTRO, "bit 7 + sinistro: pulsante SINISTRO (mouse)");
+        controlla(Gesti.pulsanteDi(0x01) == Gesti.DITO, "sinistro senza bit 7: dito");
+        controlla(Gesti.pulsanteDi(0x80) == Gesti.DITO, "bit 7 senza pulsanti: nessun pulsante, resta dito");
+        controlla(Gesti.pulsanteDi(0x83) == Gesti.DESTRO && Gesti.pulsanteDi(0x85) == Gesti.CENTRALE && Gesti.pulsanteDi(0x86) == Gesti.DESTRO,
+                "bit 7: priorita' destro, centrale, sinistro");
+        g = new Gesti();
+        r = g.tocco(A, 0, 5, 5, 0x81, 100);
+        controlla(r.size() == 1 && r.get(0).pulsante == Gesti.SINISTRO, "giu' sinistro da mouse: gesto mouse sinistro");
+        controlla(g.tocco(A, 1, 6, 6, 0, 110).get(0).pulsante == Gesti.SINISTRO && g.tocco(A, 2, 6, 6, 0, 120).get(0).pulsante == Gesti.SINISTRO,
+                "muovi/su del sinistro da mouse: restano sinistro (ricordato)");
+        g = new Gesti();
+        g.tocco(A, 0, 5, 5, 0x81, 100);
+        controlla(g.chiudiDi(A, 200).get(0).pulsante == Gesti.SINISTRO, "chiudiDi con un sinistro da mouse giu': annulla col suo pulsante");
+        // il sinistro da mouse ha la stessa sequenza di destro e centrale (DOWN, PRESS, MOVE, RELEASE, UP; annulla = CANCEL)
+        controlla(ev(Gesti.eventiMouse(Gesti.TOCCO_GIU, Gesti.SINISTRO)).equals("[0/1/0, 11/1/1]"), "sinistro mouse giu': DOWN col pulsante 1, poi BUTTON_PRESS");
+        controlla(ev(Gesti.eventiMouse(Gesti.TOCCO_MUOVI, Gesti.SINISTRO)).equals("[2/1/0]"), "sinistro mouse muovi: MOVE col pulsante tenuto");
+        controlla(ev(Gesti.eventiMouse(Gesti.TOCCO_SU, Gesti.SINISTRO)).equals("[12/0/1, 1/0/0]"), "sinistro mouse su: BUTTON_RELEASE poi UP");
+        controlla(ev(Gesti.eventiMouse(Gesti.TOCCO_ANNULLA, Gesti.SINISTRO)).equals("[3/0/0]"), "sinistro mouse annulla: solo CANCEL");
+
+        // ---- modificatori nel metaState ----
+        g = new Gesti();
+        controlla(g.tocco(A, 0, 5, 5, 1, 0x1001, 100).get(0).meta == 0x1001, "tocco giu': i modificatori arrivano al comando");
+        controlla(g.tocco(A, 1, 6, 6, 0, 0x1000, 110).get(0).meta == 0x1000, "tocco muovi: modificatori dell'evento");
+        controlla(g.chiudiDi(A, 200).get(0).meta == 0x1000, "annulla: porta gli ultimi modificatori del gesto");
+        controlla(new Gesti().tocco(A, 0, 5, 5, 1, 100).get(0).meta == 0, "tocco senza modificatori: 0");
+
+        // ---- PUNTATORE: passaggio del mouse ----
+        g = new Gesti();
+        controlla(!g.hoverAperto(), "nessun passaggio all'inizio");
+        r = g.puntatore(A, false, 10, 20, 0x1, 100);
+        controlla(d(r, A, B).equals("[entra@A]") && r.get(0).x == 10 && r.get(0).y == 20 && r.get(0).meta == 1 && g.hoverAperto(),
+                "primo muove: HOVER_ENTER con punto e modificatori");
+        r = g.puntatore(A, false, 11, 21, 0, 110);
+        controlla(d(r, A, B).equals("[hmuovi@A]") && r.get(0).x == 11, "muove successivo sulla stessa sessione: HOVER_MOVE");
+        r = g.puntatore(A, true, 0, 0, 0, 120);
+        controlla(d(r, A, B).equals("[esce@A]") && r.get(0).x == 11 && r.get(0).y == 21 && !g.hoverAperto(),
+                "esce: HOVER_EXIT all'ultimo punto, passaggio chiuso");
+        controlla(g.puntatore(A, true, 0, 0, 0, 130).isEmpty(), "esce senza passaggio aperto: niente");
+        controlla(d(g.puntatore(A, false, 1, 1, 0, 140), A, B).equals("[entra@A]"), "dopo un esce, il muove successivo e' di nuovo HOVER_ENTER");
+        // cambio di sessione
+        g = new Gesti();
+        g.puntatore(A, false, 10, 20, 0, 100);
+        controlla(d(g.puntatore(B, false, 3, 4, 0, 110), A, B).equals("[esce@A, entra@B]"), "muove da un'altra sessione: esce dalla vecchia, entra nella nuova");
+        controlla(g.puntatore(A, true, 0, 0, 0, 120).isEmpty() && g.hoverAperto(), "esce di A quando il passaggio e' di B: niente, B resta");
+        controlla(d(g.puntatore(B, true, 0, 0, 0, 130), A, B).equals("[esce@B]"), "esce di B chiude il passaggio di B");
+        // scarto con tocco o pizzico aperto
+        g = new Gesti();
+        g.tocco(A, 0, 5, 5, 1, 100);
+        controlla(g.puntatore(A, false, 6, 6, 0, 110).isEmpty() && g.puntatore(B, false, 6, 6, 0, 110).isEmpty() && !g.hoverAperto(),
+                "muove con un tocco aperto (anche di un'altra sessione): scartato");
+        g = new Gesti();
+        g.pizzicoFase(A, 0, W, H, 360, 640, 0, 100);
+        controlla(g.puntatore(B, false, 6, 6, 0, 110).isEmpty() && !g.hoverAperto(), "muove con un pizzico aperto: scartato");
+        // il passaggio si chiude prima di un DOWN e di un inizio di pizzico
+        g = new Gesti();
+        g.puntatore(A, false, 10, 20, 0, 100);
+        r = g.tocco(B, 0, 7, 7, 1, 110);
+        controlla(d(r, A, B).equals("[esce@A, giu@B]") && !g.hoverAperto(), "tocco giu' con un passaggio aperto: prima HOVER_EXIT, poi il DOWN");
+        g = new Gesti();
+        g.puntatore(A, false, 10, 20, 0, 100);
+        r = g.tocco(A, 0, 7, 7, 0x81, 0x1000, 110);
+        controlla(d(r, A, B).equals("[esce@A, giu@A]") && r.get(1).pulsante == Gesti.SINISTRO, "stessa regola per il sinistro da mouse");
+        g = new Gesti();
+        g.puntatore(A, false, 10, 20, 0, 100);
+        r = g.pizzicoFase(B, 0, W, H, 360, 640, 0, 110);
+        controlla(d(r, A, B).equals("[esce@A, pz0@B]") && !g.hoverAperto(), "inizio di pizzico con un passaggio aperto: prima HOVER_EXIT");
+        g = new Gesti();
+        g.puntatore(A, false, 10, 20, 0, 100);
+        controlla(g.pizzicoFase(A, 1, W, H, 360, 640, 0, 110).isEmpty() && g.hoverAperto(), "continua di un pizzico mai aperto: scartato, il passaggio resta");
+        // chiudiDi e chiudiTutto
+        g = new Gesti();
+        g.puntatore(A, false, 10, 20, 0x2, 100);
+        controlla(g.chiudiDi(B, 200).isEmpty() && g.hoverAperto(), "chiudiDi(B) con il passaggio di A: non lo tocca");
+        r = g.chiudiDi(A, 210);
+        controlla(d(r, A, B).equals("[esce@A]") && r.get(0).meta == 2 && !g.hoverAperto(), "chiudiDi(A) (chiusura, pausa, cambio di misura): HOVER_EXIT");
+        controlla(g.chiudiDi(A, 220).isEmpty(), "chiudiDi di nuovo: niente");
+        g = new Gesti();
+        g.puntatore(B, false, 10, 20, 0, 100);
+        controlla(d(g.chiudiTutto(200), A, B).equals("[esce@B]") && !g.hoverAperto() && g.chiudiTutto(300).isEmpty(),
+                "fine del canale con un passaggio di B: HOVER_EXIT, una volta sola");
+
         System.out.println("falliti: " + falliti);
         if (falliti > 0) System.exit(1);
     }

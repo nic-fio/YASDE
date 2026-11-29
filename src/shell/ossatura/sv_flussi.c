@@ -1181,10 +1181,12 @@ static void input_lavoro(Sv *sv, void *dati)
         g_mutex_lock(&sf->m);
         /* A flusso chiuso passano solo le fasi che CHIUDONO un gesto (SU e ANNULLA
          * di tocco, FINE e ANNULLA di pizzico) finche' vf esiste: sullo specchio
-         * un dito resterebbe "giu'" sul telefono. Le altre si scartano. */
+         * un dito resterebbe "giu'" sul telefono. Le altre si scartano. L'ESCE del
+         * puntatore passa come loro: un MUOVE si puo' perdere, l'uscita no. */
         bool chiude_gesto = j->pizzico ? (j->fase == PH_PIZZICO_FINE || j->fase == PH_PIZZICO_ANNULLA)
-                                       : (j->in.tipo == PH_SRV_IN_TOCCO &&
-                                          (j->in.azione == PH_SRV_TOCCO_SU || j->in.azione == PH_SRV_TOCCO_ANNULLA));
+                                       : ((j->in.tipo == PH_SRV_IN_TOCCO &&
+                                           (j->in.azione == PH_SRV_TOCCO_SU || j->in.azione == PH_SRV_TOCCO_ANNULLA)) ||
+                                          (j->in.tipo == PH_SRV_IN_PUNTATORE && j->in.azione == PH_SRV_PUNTATORE_ESCE));
         bool giusta = sf->sess_id == s->id && sf->vf != NULL && (!atomic_load(&sf->chiuso) || chiude_gesto) &&
                       sf->stato == PH_FL_ATTIVO;
         uint32_t id = sf->id_video;
@@ -1195,7 +1197,7 @@ static void input_lavoro(Sv *sv, void *dati)
             if (j->pizzico) {
                 if (ph_input_pizzico(s->c, id, (uint16_t)in->video_w, (uint16_t)in->video_h, (uint8_t)j->fase,
                                      (uint16_t)in->x, (uint16_t)in->y, (int16_t)j->passo, &e) != 0) {
-                    fprintf(stderr, "YASDE 2.3: pizzico non mandato\n"); /* mai le coordinate */
+                    fprintf(stderr, "YASDE 2.4: pizzico non mandato\n"); /* mai le coordinate */
                 } else {
                     g_mutex_lock(&sf->m);
                     sf->pizzico_inviato = j->fase != PH_PIZZICO_FINE && j->fase != PH_PIZZICO_ANNULLA;
@@ -1208,7 +1210,7 @@ static void input_lavoro(Sv *sv, void *dati)
             } else switch (in->tipo) {
             case PH_SRV_IN_TOCCO:
                 if (ph_input_tocco(s->c, id, (uint16_t)in->video_w, (uint16_t)in->video_h, (uint8_t)in->azione,
-                                   (uint16_t)in->x, (uint16_t)in->y, (uint8_t)(in->pulsanti & 0xff), &e) == 0) {
+                                   (uint16_t)in->x, (uint16_t)in->y, (uint8_t)(in->pulsanti & 0xff), in->meta, &e) == 0) {
                     g_mutex_lock(&sf->m);
                     sf->tocco_inviato = in->azione != PH_SRV_TOCCO_SU && in->azione != PH_SRV_TOCCO_ANNULLA;
                     sf->tc_w = in->video_w;
@@ -1220,10 +1222,16 @@ static void input_lavoro(Sv *sv, void *dati)
                 break;
             case PH_SRV_IN_ROTELLA:
                 (void)ph_input_rotella(s->c, id, (uint16_t)in->video_w, (uint16_t)in->video_h, (uint16_t)in->x,
-                                       (uint16_t)in->y, (int16_t)in->orizzontale, (int16_t)in->verticale, &e);
+                                       (uint16_t)in->y, (int16_t)in->orizzontale, (int16_t)in->verticale, in->meta, &e);
                 break;
             case PH_SRV_IN_TASTO:
-                (void)ph_input_tasto(s->c, id, in->giu, in->codice, in->meta, &e);
+                (void)ph_input_tasto(s->c, id, in->giu, in->codice, in->meta, in->scancode, &e);
+                break;
+            case PH_SRV_IN_PUNTATORE:
+                /* Nessuno stato da tenere: il telefono chiude da solo il passaggio
+                 * (prima di un tocco, in pausa, alla chiusura). */
+                (void)ph_input_puntatore(s->c, id, (uint16_t)in->video_w, (uint16_t)in->video_h,
+                                         (uint8_t)in->azione, (uint16_t)in->x, (uint16_t)in->y, in->meta, &e);
                 break;
             case PH_SRV_IN_TESTO:
                 /* Il testo non ASCII passa dagli appunti con "incolla" (4.10). */
@@ -1263,7 +1271,7 @@ void sv_flusso_input(void *b, void *fl, const PhSrvInput *in)
     SvFlusso *sf = fl;
     if (atomic_load(&sf->chiuso))
         return;
-    bool geometrico = in->tipo == PH_SRV_IN_TOCCO || in->tipo == PH_SRV_IN_ROTELLA;
+    bool geometrico = in->tipo == PH_SRV_IN_TOCCO || in->tipo == PH_SRV_IN_ROTELLA || in->tipo == PH_SRV_IN_PUNTATORE;
     g_mutex_lock(&sf->m);
     /* Una sessione in pausa non riceve input (2.2); un evento calcolato su una
      * misura diversa da quella attuale il telefono lo scarterebbe (4.5). */
@@ -1272,10 +1280,13 @@ void sv_flusso_input(void *b, void *fl, const PhSrvInput *in)
     g_mutex_unlock(&sf->m);
     if (!ok)
         return;
-    /* Il telefono "in mano": il primo input dal PC rimette il pannello spento. */
-    sv_pannello_spegni_se_in_mano(sv);
+    /* Il telefono "in mano": il primo input dal PC rimette il pannello spento. Il passaggio del
+     * mouse (PUNTATORE) non e' «input dal PC»: ne' MUOVE ne' ESCE lo spengono. */
+    if (in->tipo != PH_SRV_IN_PUNTATORE)
+        sv_pannello_spegni_se_in_mano(sv);
     /* Un telefono che non riesce a stare dietro non accumula movimenti. */
-    bool cadibile = in->tipo == PH_SRV_IN_ROTELLA || (in->tipo == PH_SRV_IN_TOCCO && in->azione == PH_SRV_TOCCO_MUOVI);
+    bool cadibile = in->tipo == PH_SRV_IN_ROTELLA || (in->tipo == PH_SRV_IN_TOCCO && in->azione == PH_SRV_TOCCO_MUOVI) ||
+                    (in->tipo == PH_SRV_IN_PUNTATORE && in->azione == PH_SRV_PUNTATORE_MUOVE); /* l'ESCE mai */
     if (cadibile && g_thread_pool_unprocessed(sv->p_input) > CODA_INPUT_MAX)
         return;
     InputJob *j = g_new0(InputJob, 1);
@@ -1371,7 +1382,7 @@ static void tocco_chiudi_diretto(Sv *sv, SvFlusso *sf)
     if (s != NULL) {
         PhErrore e = {{0}};
         if (s->id == sess)
-            (void)ph_input_tocco(s->c, id, (uint16_t)w, (uint16_t)h, PH_TOCCO_ANNULLA, (uint16_t)x, (uint16_t)y, 0, &e);
+            (void)ph_input_tocco(s->c, id, (uint16_t)w, (uint16_t)h, PH_TOCCO_ANNULLA, (uint16_t)x, (uint16_t)y, 0, 0, &e);
         sv_sessione_lascia(s);
     }
 }

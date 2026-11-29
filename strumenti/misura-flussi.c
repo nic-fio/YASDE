@@ -263,7 +263,7 @@ static int tocco_flusso(PhComponente *c, const Flusso *x, uint8_t azione, unsign
     int fino = gesto_inverso(gesto) ? lungo * 3 / 4 : lungo / 4;
     int v = da + (fino - da) * k / PASSI_SCORRIMENTO;
     uint16_t px = (uint16_t)(orizz ? v : w / 2), py = (uint16_t)(orizz ? h / 2 : v);
-    return ph_input_tocco(c, atomic_load(&x->id), w, h, azione, px, py, 0, e);
+    return ph_input_tocco(c, atomic_load(&x->id), w, h, azione, px, py, 0, 0, e);
 }
 
 /* Tutti i flussi scorrono insieme e di continuo: i codificatori lavorano

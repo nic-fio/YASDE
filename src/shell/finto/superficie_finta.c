@@ -320,25 +320,33 @@ void ph_superficie_misura_video(GtkWidget *w, int *larghezza, int *altezza)
     *altezza = s->vh;
 }
 
-void ph_superficie_tocco(GtkWidget *w, int vw, int vh, int azione, int x, int y, unsigned pulsanti)
+void ph_superficie_tocco(GtkWidget *w, int vw, int vh, int azione, int x, int y, unsigned pulsanti,
+                         unsigned meta)
 {
     PhSupFinta *s = PH_SUP_FINTA(w);
     if (s->l != NULL)
-        ph_srv_flusso_tocco(s->l->f, vw, vh, azione, x, y, pulsanti);
+        ph_srv_flusso_tocco(s->l->f, vw, vh, azione, x, y, pulsanti, meta);
 }
 
-void ph_superficie_rotella(GtkWidget *w, int vw, int vh, int x, int y, int o, int v)
+void ph_superficie_puntatore(GtkWidget *w, int vw, int vh, int azione, int x, int y, unsigned meta)
 {
     PhSupFinta *s = PH_SUP_FINTA(w);
     if (s->l != NULL)
-        ph_srv_flusso_rotella(s->l->f, vw, vh, x, y, o, v);
+        ph_srv_flusso_puntatore(s->l->f, vw, vh, azione, x, y, meta);
 }
 
-void ph_superficie_tasto(GtkWidget *w, bool giu, unsigned codice, unsigned meta)
+void ph_superficie_rotella(GtkWidget *w, int vw, int vh, int x, int y, int o, int v, unsigned meta)
 {
     PhSupFinta *s = PH_SUP_FINTA(w);
     if (s->l != NULL)
-        ph_srv_flusso_tasto(s->l->f, giu, codice, meta);
+        ph_srv_flusso_rotella(s->l->f, vw, vh, x, y, o, v, meta);
+}
+
+void ph_superficie_tasto(GtkWidget *w, bool giu, unsigned codice, unsigned meta, unsigned scancode)
+{
+    PhSupFinta *s = PH_SUP_FINTA(w);
+    if (s->l != NULL)
+        ph_srv_flusso_tasto(s->l->f, giu, codice, meta, scancode);
 }
 
 void ph_superficie_testo(GtkWidget *w, const char *testo)

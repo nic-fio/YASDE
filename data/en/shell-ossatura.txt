@@ -32,3 +32,4 @@
 "La ricerca dei luoghi non risponde." = "The place search is not responding."
 "Troppe ricerche: riprova tra qualche minuto." = "Too many searches: try again in a few minutes."
 "Non riesco ad accodare il trasferimento." = "I cannot queue the transfer."
+"Telefoni" = "Phones"

@@ -287,3 +287,54 @@ Approvato dal committente dal vivo («È meraviglioso») e pubblicato come relea
 - Dopo «il sito è aggiornato a metà» (immagini con icone nuove e widget vecchi) e «rifai il sito da zero»: tutte le schermate partono dalla disposizione della vetrina (`desktop.png` tolta, resta `desktop-widgets.png`); `sito/index.html` riscritta dai manuali 2.3 con la sezione «Widgets» (catalogo di 16 voci, quattro schede di dettaglio), galleria di sei immagini, requisiti, scaricamento `v2.3`, stato e limiti; immagini incorporate in WebP (pagina ~0,9 MB). Veste grafica invariata.
 - Revisore: ogni frase verificata su manuali e codice, tre correzioni di testo fatte. Pubblicato dopo l'OK del committente; le cinque pagine in linea sono identiche a quelle generate e i tre scaricamenti rispondono.
 - Limite noto delle immagini: il contenuto delle finestre di app è un segnaposto (il telefono dimostrativo non ha app vere).
+
+## 10. YASDE 2.4: mouse vero, tasti con la posizione, secondo telefono (29 nov 2026) — approvato dal committente il 29 nov, in corso
+
+**Obiettivo:** (1) dentro YASDE mouse e tastiera arrivano alle app come con un mouse e una tastiera veri, così le pagine e le app che distinguono «dito» da «mouse» si comportano come in DeX (caso che l'ha fatto emergere: un desktop remoto aperto in Chrome non riceveva i tasti); (2) un menu nella barra del titolo per collegare un secondo telefono e passare dall'uno all'altro.
+
+**Misurato dal vivo il 29 nov (sola lettura, Chrome del telefono dentro YASDE 2.3, Android 17):**
+- il clic sinistro arriva alla pagina come dito, destro e centrale come mouse: a ogni cambio di pulsante la pagina cambia modo di funzionare (visto una ventina di volte in due minuti);
+- il movimento senza pulsanti non arriva mai;
+- tutti i tasti arrivano senza la posizione fisica (campo vuoto), lettere comprese;
+- Android non disegna un suo puntatore per il mouse che iniettiamo (nessun controllore di puntatore attivo): la freccia «in più» vista dal committente è quella del desktop remoto, ferma all'ultimo clic destro perché il movimento non parte;
+- un secondo `adb` collegato al telefono non ha disturbato la sessione di YASDE.
+- NON misurato: i tasti con la pagina in modo «mouse» (il committente ha chiuso la prova prima); il comportamento con il movimento continuo (serve un componente di prova).
+
+### 10.1 Decisioni del committente (29 nov 2026)
+- **Mouse:** il sinistro diventa un vero pulsante del mouse, come già destro e centrale; si manda anche il movimento senza pulsanti. Sostituisce «mouse = un dito» della specifica 4.10 e completa la decisione 2.7.
+- **Touchscreen del PC:** il dito sul touchscreen del tablet resta un dito (scorre le pagine come oggi). Proposta della sessione principale, da confermare con l'OK.
+- **Specchio del telefono:** mouse vero anche lì, da rivedere se alla prova dà fastidio. Proposta, da confermare con l'OK.
+- **Tastiera come su un PC** (committente, 29 nov): «i tasti restino come un PC, senza dover ad esempio premere combo strane come dover tener premuto un pulsante». Quindi: si scrive subito dopo un clic normale, senza gesti preparatori; Maiusc, Ctrl e Alt arrivano come tasti veri (premuti e rilasciati quando lo fa l'utente) e valgono anche sui clic (Maiusc+clic, Ctrl+clic); un tasto tenuto premuto resta premuto nell'app. Il tasto Super resta fuori: di norma lo prende il desktop del PC prima di YASDE.
+- **Lettere accentate:** restano com'è oggi (passano dagli appunti). Il committente usa una tastiera US: limite noto, nessun intervento.
+- **Menu dei telefoni:** «la barra in alto, la barra che contiene il nome dell'app e i tasti per il fullscreen min-max e close», a sinistra. «Per il momento lasciamo questa singola voce di menu». «Uno esclude l'altro: un telefono attivo alla volta, ma con la possibilità di passare da uno all'altro».
+
+- **Telefono all'avvio** (committente, 29 nov): con più telefoni abbinati l'app parte con quello usato più di recente; nessuna impostazione del «telefono preferito».
+- **Schermate nuove dei manuali** (committente, 29 nov): d'accordo a farle (menu dei telefoni aperto, scheda «Connect another phone» con «Cancel», barra del titolo con il pulsante), dall'app vera e mostrate a lui prima di pubblicarle.
+
+### 10.2 Che cosa cambia per chi usa l'app
+- Nelle finestre delle app il mouse è un mouse: effetti al passaggio, menu e selezioni come in DeX. Conseguenza visibile: in un browser trascinare col sinistro seleziona il testo invece di scorrere la pagina (si scorre con la rotella, come in DeX). Con il dito sul touchscreen del tablet tutto resta come oggi.
+- La tastiera si usa come su un PC: un clic nella finestra e si scrive. Invio, Backspace, frecce, Tab e le combinazioni portano la posizione fisica del tasto; Maiusc, Ctrl e Alt sono tasti veri e valgono anche insieme ai clic; un tasto tenuto premuto resta premuto.
+- Nella barra del titolo, a sinistra, un pulsante di menu con: l'elenco dei telefoni abbinati (quello attivo segnato; clic su un altro = cambio) e «Connect another phone» (apre la scheda di abbinamento). Al cambio: le finestre del telefono attivo si chiudono, quel telefono torna com'era (stesso ripristino della chiusura di YASDE), poi si collega l'altro con il suo desktop (sfondo, icone, widget: il profilo è già uno per telefono). In schermo intero il menu sta nella striscia che si espande dal bordo alto.
+
+### 10.3 Passi
+Protocollo alla versione 4; i contratti (`docs/protocollo.md`, header) li scrive la sessione principale prima di tutto.
+1. **Contratti.** TOCCO: nel campo dei pulsanti un bit nuovo «il gesto viene da un mouse» (senza quel bit vale la regola di oggi: così il dito del touchscreen e un PC non aggiornato restano come sono). Messaggio nuovo «puntatore» (movimento senza pulsanti e uscita dal contenuto), scartabile quando la coda è piena. TASTO: un campo in più con la posizione fisica (se manca, il telefono la ricava da una tabella). Per il secondo telefono: scelta del telefono per numero di serie e cambio di telefono nel contratto di `collegamento` e dei servizi della shell; in `telefoni.toml` l'ultimo telefono attivo.
+2. **Telefono, `telefono/video/`** (un programmatore): `Gesti` e `Iniettore` con sinistro da mouse, stato del passaggio del puntatore (entra, muove, esce; esce sempre prima di una pressione e a ogni chiusura, pausa o cambio di misura), posizione fisica nei tasti e nel testo; prove sulla JVM per ogni regola nuova.
+3. **PC, input** (`src/componente/`, `src/shell/comune/`, `src/shell/ossatura/`, `src/shell/superficie/`, `src/shell/finestra-app/`; in sequenza dove i file coincidono): distinguere mouse e touchscreen alla pressione, mandare il movimento senza pulsanti solo sul contenuto della finestra sotto il puntatore e mai in pausa, mandare la posizione fisica del tasto; mandare Maiusc, Ctrl e Alt come tasti e il loro stato insieme a clic, movimento e rotella (campo in più nei messaggi, deciso nei contratti); mandare le lettere come tasto premuto e tasto rilasciato quando il carattere è lo stesso che darebbe una tastiera US in quella posizione, altrimenti come testo, come oggi (tastiere non US, caratteri composti).
+4. **PC, secondo telefono** (`src/config/`, `src/collegamento/`, `src/shell/connessione/`, `src/shell/ossatura/`): menu nella barra del titolo, abbinamento di un telefono in più, cambio di telefono. Parte delicata (chiusura in parallelo del collegamento in corso): la scrive o la rivede la sessione principale.
+5. **Manuali:** tecnico capitoli 7 (protocollo), 10 (input), 5 (abbinamento) e quello della shell; utente capitoli 3 (collegamento) e 8 (input). Poi `build.py` e `build.py --controlla`.
+6. **Prove sul telefono vero** (una alla volta, con il committente): movimento continuo senza doppio puntatore; il desktop remoto in Chrome riceve lettere, Invio, frecce, Ctrl+C, Maiusc+clic e un tasto tenuto premuto, subito dopo un clic normale; nelle altre app niente è peggiorato (scorrere un elenco, toccare, tenere premuto, zoom con Ctrl + rotella, tasto destro e centrale); specchio; cambio tra due telefoni, se il committente ne ha un secondo da abbinare.
+7. Revisore su ogni pezzo; `tutto`, `veloce`, `telefono`; AppImage 2.4 definitiva; poi repository, release e sito.
+
+### 10.4 Rischi
+- Con il movimento continuo Android potrebbe comunque disegnare un suo puntatore nel video: oggi non lo fa, ma si vede solo con il componente di prova. Se compare, ci si ferma e si decide con il committente.
+- Il cambio da dito a mouse vale per tutte le app: qualche app può reagire in modo diverso al trascinamento. Per questo la prova 6 guarda anche le app comuni.
+- Cambio di telefono: è il punto dove un errore lascerebbe un telefono con il pannello spento o senza blocco. Il ripristino del primo telefono deve essere finito e verificato prima di collegare il secondo.
+- Secondo telefono vero per la prova: il committente non ne ha uno (29 nov). Il cambio si prova con il telefono finto e, dal vivo, solo abbinando di nuovo lo stesso telefono; il passaggio tra due telefoni veri resta tra le cose mai provate dal vivo.
+- **Ambiente di compilazione:** sul server non esiste più (eliminato il 25 nov). Per compilare va ricreato con `strumenti/prepara-server.sh`: serve la richiesta esplicita del committente.
+
+### 10.5 Finito quando
+`tutto`, `veloce` e `telefono` puliti; revisori APPROVATO; manuali allineati al codice; le prove del passo 6 viste dal committente; AppImage 2.4 consegnata, poi repository, release e sito.
+
+### 10.6 Difetto segnalato dal committente (29 nov 2026): appunti di testo
+«La clipboard testuale non funziona tra PC e telefono» (YASDE 2.3, visto mentre si lavorava alla 2.4). Da chiarire con il committente: in quale verso (PC → telefono, telefono → PC o entrambi) e con quali app. Poco dopo il committente ha aggiunto: «forse era un problema temporaneo», dando la precedenza al resto: NON è un difetto confermato. Misurato in sola lettura (Android 17): la shell ha i permessi degli appunti e il canale `appunti` del componente è vivo. Punti deboli letti nel codice, da tenere d'occhio: Ctrl+C/Ctrl+V nella 2.3 partono con Ctrl solo come stato (la 2.4 lo cambia); nessun ordine garantito tra il testo mandato al telefono e il tasto Ctrl+V; sotto Wayland un testo copiato sul telefono mentre YASDE non ha il fuoco può non arrivare al PC e non si riprova; il canale degli appunti, se cade, non si riapre fino alla sessione successiva; i messaggi di servizio del componente non si conservano. La prova dal vivo del passo 6 comprende copia e incolla nei due versi, dal menu dell'app e con Ctrl+C/Ctrl+V: se fallisce si corregge prima della consegna.

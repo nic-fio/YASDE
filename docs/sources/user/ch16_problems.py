@@ -14,10 +14,14 @@ S2 = table(["Symptom", "Cause", "What to do"], [
     ["The code field is shown but pairing never ends", "YASDE does not find the pairing service.", "Type the address and port in " + ui("The phone does not show up? Type the address and port") + " (" + rif("If the phone does not show up") + ")."],
     [ui("Looking for the phone") + " after a drop", "The phone lost the Wi-Fi network or Wireless debugging turned off.", "Turn it back on; press " + ui("Reconnect now") + " or " + ui("Search again") + "."],
     [ui("Phone locked"), "The phone is locked.", "Unlock it: the windows return where they were."],
-    [ui("There are several phones on the network: I am using the first one found."), "More than one phone is announcing itself.", "YASDE uses one phone at a time; switch Wireless debugging off on the others."],
+    [ui("There are several phones on the network: I am using the first one found."), "More than one phone is announcing itself.", "YASDE uses one phone at a time; switch Wireless debugging off on the others. Once paired, phones are chosen from the phone menu (" + rif("Switching between phones") + ")."],
+    [ui("Connect another phone") + " stays on the screen", "The new phone is not announcing itself, or it is already paired (paired phones are ignored in this mode).", "Turn Wireless debugging off and on on the new phone, or click " + ui("Cancel") + " to go back to the phone you used before (" + rif("Connecting another phone") + ")."],
     ], "«TAB» — Connection problems")
 
 S3 = table(["Symptom", "Cause", "What to do"], [
+    ["In a browser, dragging with the left button selects text instead of scrolling", "In an app window the mouse is a real mouse, as on a PC (version 2.4).", "Scroll with the wheel or the touchpad, or with a finger on a touchscreen (" + rif("Mouse and touchpad") + ")."],
+    ["Accented letters or some characters arrive as pasted text, or the Super key does nothing", "Only the letters and digits of a US keyboard are sent as key presses; the rest goes as text, and the Super key is not sent.", "This is a known limit (" + rif("Keyboard") + ")."],
+    ["The windows of the first phone are gone after choosing another phone", "Switching restarts the state of the application: the first phone is put back as it was and its windows are closed.", "Open the apps again when you switch back (" + rif("Switching between phones") + ")."],
     ["An app looks too small inside its window", "The app uses the density of the phone's real screen.", "Tick " + ui("Compatibility") + " in the window's " + ui("More commands") + " menu (" + rif("Size and the Compatibility option") + ")."],
     ["A window cannot be resized or maximized", "It is a portrait-only app, the phone mirror, or the window is recording.", "This is intended (" + rif("Windows that cannot be resized") + ")."],
     ["The title bars and panels are not translucent", "The computer has no graphics acceleration, so YASDE draws with the processor and keeps the title bars, the taskbar and the panels almost opaque.", "Nothing to fix: everything else works the same."],

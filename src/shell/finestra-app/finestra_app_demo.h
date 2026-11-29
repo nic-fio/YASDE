@@ -12,8 +12,20 @@
 #define PH_FA_DEMO_TOCCHI_MAX 64
 typedef struct {
     int azione;         /* PH_SRV_TOCCO_* */
-    unsigned pulsanti;  /* bit di TOCCO: 1 sinistro, 2 destro, 4 centrale */
+    unsigned pulsanti;  /* bit di TOCCO: 1 sinistro, 2 destro, 4 centrale, 0x80 = da un mouse */
+    unsigned meta;      /* KeyEvent.META_* mandato con il tocco */
 } PhFaDemoTocco;
+/* Un movimento senza pulsanti mandato alla superficie. */
+typedef struct {
+    int azione;         /* PH_SRV_PUNTATORE_* */
+    unsigned meta;
+} PhFaDemoPuntatore;
+/* Un tasto o un testo mandato alla superficie. */
+typedef struct {
+    int tipo;           /* 0 tasto giu', 1 tasto su, 2 testo */
+    unsigned codice, meta, scancode;
+    unsigned fin;       /* id della finestra che l'ha ricevuto */
+} PhFaDemoTasto;
 
 /* azione: "massimizza", "minimizza", "registra", "menu" (apre il menu dei tre
  * punti), "compat-si" / "compat-no" (la spunta «Compatibilita'»), "zoom", "sotto",
@@ -79,5 +91,17 @@ bool ph_finestra_app_demo_mouse(PhShell *sh, unsigned indice, const char *zona, 
 unsigned ph_finestra_app_demo_tocchi(PhShell *sh, PhFaDemoTocco *out, unsigned max);
 void ph_finestra_app_demo_tocchi_azzera(PhShell *sh);
 bool ph_finestra_app_demo_gesto_in_corso(PhShell *sh);
+/* Puntatore, tasti e testo mandati alla superficie dall'ultimo azzeramento (azzera tutti e tre i registri,
+ * tocchi compresi). */
+unsigned ph_finestra_app_demo_puntatori(PhShell *sh, PhFaDemoPuntatore *out, unsigned max);
+unsigned ph_finestra_app_demo_tasti(PhShell *sh, PhFaDemoTasto *out, unsigned max);
+void ph_finestra_app_demo_input_azzera(PhShell *sh);
+/* Imposta lo stato di Maiusc/Ctrl/Alt (META_*) che la finestra manda con tocchi e movimenti. */
+void ph_finestra_app_demo_meta(PhShell *sh, unsigned meta);
+/* Un tasto della tastiera: keyval/keycode GDK, modificatori GDK. giu = pressione: `filtrato` e `composto`
+ * simulano l'esito del metodo di input (preso o no, e il testo che ha composto); !giu = rilascio.
+ * Vale il percorso reale (tasto_dopo_im / tasto_su). Torna se l'evento e' consumato. */
+bool ph_finestra_app_demo_tasto(PhShell *sh, unsigned keyval, unsigned keycode, unsigned modificatori, bool giu,
+                                bool filtrato, const char *composto);
 
 #endif

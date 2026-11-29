@@ -22,4 +22,24 @@
  * Quando torna visibile riparte dallo stato attuale (campo del codice vuoto). */
 GtkWidget *ph_connessione_nuova(PhShell *sh);
 
+/* Aggiunta il 29 nov 2026 (YASDE 2.4, menu dei telefoni). Quando il
+ * collegamento e' nel modo «collega un altro telefono»
+ * (PhSrvCollegamento.telefono_nuovo) la scheda non dice mai «cerco il telefono
+ * gia' abbinato»: mostra le istruzioni per abbinarne uno nuovo (titolo
+ * «Connect another phone») o il campo del codice, e un pulsante «Cancel».
+ * Il pulsante c'e' SOLO se telefono_nuovo e' vero e qui e' stata data una
+ * funzione; al clic la scheda annulla la propria richiesta in corso
+ * (ph_srv_abbina), disattiva i comandi e chiama annulla(utente) una volta sola
+ * (thread GTK, da un gestore di clic: chi la riceve puo' distruggere la scheda,
+ * ma solo da un giro successivo del ciclo principale, non dentro la chiamata).
+ * annulla NULL toglie il pulsante. Dopo il dispose della scheda la funzione non
+ * viene piu' chiamata.
+ * Dopo il clic i comandi restano spenti solo finche' l'annullamento non e'
+ * compiuto: tornano attivi appena il collegamento pubblica uno stato con
+ * telefono_nuovo falso, oppure quando si richiama questa funzione (che
+ * riattiva anche «Cancel»: serve a chi non e' riuscito a tornare al telefono
+ * di prima), oppure quando la scheda viene nascosta e rimostrata. Mai una
+ * scheda visibile con tutto spento per sempre. */
+void ph_connessione_imposta_annulla(GtkWidget *scheda, void (*annulla)(void *utente), void *utente);
+
 #endif

@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "config/config.h"
 #include "shell/servizi.h"
 
 /* 1 se in questa compilazione ci sono tutti i pezzi sotto (meson.build). */
@@ -114,6 +115,32 @@ bool ph_ossatura_pannello_da_evento(const unsigned char *corpo, size_t n, PhSrvT
 /* Corpo dell'OK di PANNELLO_STATO (0x61). */
 bool ph_ossatura_pannello_da_stato(const unsigned char *corpo, size_t n, PhSrvTelefono *t);
 #endif
+
+/* ---- Menu dei telefoni (YASDE 2.4) ---------------------------------------
+ * L'elenco che il menu mostra, dai telefoni abbinati (telefoni.toml). Per
+ * ogni voce: il NOME (mai il numero di serie, che e' un dato personale), un
+ * segno se e' il telefono attivo, e l'indice nell'elenco di partenza (chi
+ * riceve il clic lo ritrova li'). Due telefoni con lo stesso nome: il secondo
+ * prende « (2)», il terzo « (3)», ecc. Un nome vuoto diventa nome_vuoto (gia'
+ * tradotto). Il nome arriva dal telefono: i caratteri di controllo diventano
+ * spazi e il testo e' reso UTF-8 valido.
+ *  attivo: seriale del telefono attivo ("" o NULL = nessuno).
+ *  modo_altro: l'utente ha scelto «Connect another phone» e il nuovo telefono
+ *    non e' ancora collegato: nessuno e' attivo e quella voce e' inattiva. */
+typedef struct {
+    char etichetta[PH_CFG_LUN_NOME * 2 + 16];
+    bool attivo;
+    size_t indice;
+} PhVoceTelefono;
+
+typedef struct {
+    PhVoceTelefono voci[PH_CFG_MAX_TELEFONI];
+    size_t n;
+    bool altro_attiva; /* «Connect another phone» si puo' scegliere */
+} PhMenuTelefoni;
+
+void ph_ossatura_menu_telefoni(const PhCfgTelefoni *t, const char *attivo, bool modo_altro,
+                               const char *nome_vuoto, PhMenuTelefoni *m);
 
 /* Scala per GDK_DPI_SCALE: sempre col punto decimale, qualunque sia la lingua
  * del PC (con la virgola GDK leggerebbe «1,25» come 1). */

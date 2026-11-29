@@ -102,14 +102,17 @@ int ph_col_chiudi(PhCollegamento *c)
      * (al massimo 3 s), poi l'avviso CHIUSO. */
     finti.connesso = false;
     GThread *t = g_thread_new("fuoco", fuoco_perdita, NULL);
-    for (int i = 0; i < 3000 && atomic_load(&finti.presti) > 0; i++)
+    bool senza_attesa = atomic_load(&finti.chiudi_senza_attesa);
+    for (int i = 0; !senza_attesa && i < 3000 && atomic_load(&finti.presti) > 0; i++)
         g_usleep(1000);
     g_thread_join(t);
     PhColAvviso a;
     memset(&a, 0, sizeof a);
     a.stato = PH_COL_CHIUSO;
     finti.opz.avviso(&a, finti.opz.utente);
-    int r = atomic_load(&finti.presti) > 0 ? 1 : 0;
+    /* chiudi_senza_attesa: l'attesa dei prestiti e' gia' scaduta, il prestito e' ancora del gestore. */
+    int r = (senza_attesa || atomic_load(&finti.presti) > 0) ? 1 : 0;
+    atomic_store(&finti.chiudi_esito, r);
     free(c);
     return r;
 }
@@ -163,6 +166,8 @@ PhColPrestito *ph_col_presta(PhCollegamento *c, PhErrore *e)
 void ph_col_restituisci(PhColPrestito *p)
 {
     atomic_fetch_sub(&finti.presti, 1);
+    /* Dopo il decremento: chi aspetta `restituiti` poi controlla `presti` (nessuna gara fra i due). */
+    atomic_fetch_add(&finti.restituiti, 1);
     free(p->adb);
     free(p->comp);
     free(p->dati);
@@ -282,8 +287,33 @@ PhDatiRicerca *ph_dati_cerca_avvia(PhDati *d, const PhDatiCerca *r, PhDatiTrovat
     return malloc(1); /* un doppio ph_dati_cerca_annulla e' una doppia free: lo vede ASan */
 }
 
+static GMutex annulla_m;
+static GCond annulla_c;
+static GPrivate annulla_marca; /* i thread che il cancello deve fermare */
+
+void finti_annulla_blocca_questo_thread(void)
+{
+    g_private_set(&annulla_marca, GINT_TO_POINTER(1));
+}
+
+void finti_apri_cancello_annulla(void)
+{
+    g_mutex_lock(&annulla_m);
+    atomic_store(&finti.cerca_annulla_gate, false);
+    g_cond_broadcast(&annulla_c);
+    g_mutex_unlock(&annulla_m);
+}
+
 void ph_dati_cerca_annulla(PhDatiRicerca *r)
 {
+    if (atomic_load(&finti.cerca_annulla_gate) && g_private_get(&annulla_marca) != NULL) {
+        /* l'annullamento resta a meta' finche' non si apre: solo per i thread marcati */
+        gint64 scade = g_get_monotonic_time() + 10 * G_USEC_PER_SEC;
+        g_mutex_lock(&annulla_m);
+        atomic_store(&finti.cerca_annulla_dentro, true);
+        while (atomic_load(&finti.cerca_annulla_gate) && g_cond_wait_until(&annulla_c, &annulla_m, scade)) {}
+        g_mutex_unlock(&annulla_m);
+    }
     atomic_fetch_add(&finti.ricerche_annullate, 1);
     free(r);
 }
@@ -459,10 +489,12 @@ void ph_video_chiudi(PhVideoFlusso *f, bool togli_task)
 }
 
 int ph_input_tocco(PhComponente *c, uint32_t id, uint16_t w, uint16_t h, uint8_t az, uint16_t x, uint16_t y,
-                   uint8_t pul, PhErrore *e)
+                   uint8_t pul, uint32_t meta, PhErrore *e)
 {
     tocca(c);
-    (void)id; (void)w; (void)h; (void)x; (void)y; (void)pul; (void)e;
+    (void)id; (void)w; (void)h; (void)x; (void)y; (void)e;
+    atomic_store(&finti.tocco_pul, pul);
+    atomic_store(&finti.tocco_meta, meta);
     atomic_fetch_add(&finti.tocco_tentati, 1);
     atomic_store(&finti.tocco_az, az);
     if (az == PH_TOCCO_ANNULLA)
@@ -495,15 +527,31 @@ int ph_input_pizzico(PhComponente *c, uint32_t id, uint16_t w, uint16_t h, uint8
 }
 
 int ph_input_rotella(PhComponente *c, uint32_t id, uint16_t w, uint16_t h, uint16_t x, uint16_t y, int16_t o,
-                     int16_t v, PhErrore *e)
+                     int16_t v, uint32_t meta, PhErrore *e)
 {
     (void)c; (void)id; (void)w; (void)h; (void)x; (void)y; (void)o; (void)v; (void)e;
+    atomic_store(&finti.rotella_meta, meta);
     return 0;
 }
 
-int ph_input_tasto(PhComponente *c, uint32_t id, bool giu, uint32_t codice, uint32_t meta, PhErrore *e)
+int ph_input_tasto(PhComponente *c, uint32_t id, bool giu, uint32_t codice, uint32_t meta, uint32_t scancode,
+                   PhErrore *e)
 {
     (void)c; (void)id; (void)giu; (void)codice; (void)meta; (void)e;
+    atomic_store(&finti.tasto_scancode, scancode);
+    return 0;
+}
+
+int ph_input_puntatore(PhComponente *c, uint32_t id, uint16_t w, uint16_t h, uint8_t az, uint16_t x, uint16_t y,
+                       uint32_t meta, PhErrore *e)
+{
+    (void)c; (void)id; (void)w; (void)h; (void)x; (void)y; (void)e;
+    atomic_store(&finti.pt_meta, meta);
+    /* Niente ordine_scrivi: il registro e' corto (256) e le prove ne mandano centinaia. */
+    if (az == PH_PUNTATORE_ESCE)
+        atomic_fetch_add(&finti.pt_esce, 1);
+    else
+        atomic_fetch_add(&finti.pt_muove, 1);
     return 0;
 }
 

@@ -27,6 +27,31 @@ unsigned ph_fa_tasto_android(guint keyval);
 /* KeyEvent.META_* di Android (SHIFT 1, ALT 2, CTRL 0x1000) dai modificatori GDK. */
 unsigned ph_fa_meta_android(GdkModifierType m);
 
+/* Versione 4: il bit KeyEvent.META_* proprio di un tasto modificatore (codice Android di
+ * Maiusc, Ctrl o Alt, destro o sinistro); 0 per ogni altro codice. Il giu' di un modificatore
+ * lo porta (come fa Android), il su no. */
+unsigned ph_fa_meta_modificatore(unsigned codice);
+
+/* Posizione fisica per il campo scancode: keycode GDK meno 8 (codice Linux KEY_*); 0 se < 8. */
+unsigned ph_fa_scancode(guint keycode);
+
+/* Carattere che una tastiera US darebbe in questa posizione fisica, senza e con Maiusc;
+ * 0 se la posizione non e' una lettera o una cifra. */
+gunichar ph_fa_carattere_us(unsigned scancode, bool maiusc);
+
+/* Lettere e cifre come tasti: true se il tasto (keycode e keyval GDK, modificatori m) produce
+ * proprio il carattere della tastiera US in quella posizione, senza Ctrl, Alt, Super. Allora
+ * *android = KEYCODE_* e *scancode = posizione, e si manda TASTO giu'/su invece di TESTO. Altre
+ * tastiere, Blocco maiuscole, tasti morti: false, resta testo. */
+bool ph_fa_tasto_posizionale(guint keycode, guint keyval, GdkModifierType m, unsigned *android,
+                             unsigned *scancode);
+
+/* Il gesto del puntatore viene da un mouse o da un touchpad (TOCCO con PH_SRV_TOCCO_DA_MOUSE)?
+ * bottone_gdk = pulsante dell'evento (0 = nessuno, cioe' un dito), sorgente = GdkInputSource
+ * del dispositivo (-1 se non nota), evento_tocco = l'evento e' un GDK_TOUCH_*. Touchscreen e
+ * penna restano un dito. */
+bool ph_fa_da_mouse(unsigned bottone_gdk, int sorgente, bool evento_tocco);
+
 /* Un tasto con questi modificatori manda un testo (cioe' lo compone il metodo
  * di input) o un codice tasto? I caratteri stampabili senza Ctrl e Alt sono
  * testo (cosi' maiuscole, accenti e layout stranieri arrivano giusti); tutto

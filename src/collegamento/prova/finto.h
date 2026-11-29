@@ -49,6 +49,15 @@ void finto_scoperta_telefoni(const int *indici, int n);
 /* Nome mDNS: se false il nome e' "casuale" (non dice il seriale). */
 void finto_scoperta_nomi(bool con_seriale);
 void finto_scoperta_ritardo_ms(int ms);
+/* ph_scoperta_cerca torna errore (-1). */
+void finto_scoperta_fallisce(bool si);
+/* ph_cfg_telefoni_carica torna -1 (file illeggibile, elenco non riempito). */
+void finto_noti_illeggibili(bool si);
+/* Quante volte e' stato letto telefoni.toml dall'ultimo reset. */
+int finto_noti_carichi(void);
+/* Il servizio di abbinamento accetta anche questo indirizzo (scritto da chi abbina) oltre
+ * a quello del telefono: simula una famiglia di indirizzi diversa da quella della scoperta. */
+void finto_abbinamento_alias(const char *host);
 int finto_scoperta_chiamate(void);
 
 /* Ritardo dentro ph_adb_collega e ph_componente_avvia (a meta' tentativo). */

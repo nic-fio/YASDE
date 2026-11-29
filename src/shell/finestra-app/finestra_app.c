@@ -76,6 +76,9 @@ struct Fin {
     GtkWidget *cornice;
     GtkWidget *sup;
     bool in_pausa;           /* stato di pausa GIA' mandato alla superficie */
+#ifdef PH_FINESTRA_APP_DEMO
+    bool demo_banda;         /* prove: finge una banda di 30 px a sinistra dell'immagine */
+#endif
     bool primo_piano;        /* stato "primo piano" GIA' mandato alla superficie */
     bool reg_attiva;         /* registrazione VERAMENTE in corso (REC) */
     int req_w, req_h, req_dens; /* ultima misura e densita' chieste (per il registro) */
@@ -120,10 +123,20 @@ struct App {
     TipoGesto gesto;
     unsigned gesto_fin;
     int tocco_vw, tocco_vh, tocco_x, tocco_y; /* ultimo punto mandato, per ANNULLA */
-    unsigned tocco_pulsanti; /* bit di TOCCO del pulsante che regge il gesto (1 sinistro, 2 destro, 4 centrale) */
+    unsigned tocco_pulsanti; /* bit di TOCCO del pulsante che regge il gesto (1 sinistro, 2 destro, 4 centrale,
+                              * piu' PH_SRV_TOCCO_DA_MOUSE se il gesto viene da un mouse o da un touchpad) */
+    unsigned meta;           /* Maiusc/Ctrl/Alt (KeyEvent.META_*) all'ultimo evento del puntatore */
+    /* Passaggio del mouse senza pulsanti: finestra che l'ha ricevuto (0 = nessuna) e ultimo punto
+     * mandato, per l'ESCE. */
+    unsigned ptr_fin;
+    int ptr_vw, ptr_vh, ptr_x, ptr_y;
 #ifdef PH_FINESTRA_APP_DEMO
     PhFaDemoTocco tocchi_log[PH_FA_DEMO_TOCCHI_MAX]; /* tocchi mandati alla superficie (prove) */
     unsigned n_tocchi_log;
+    PhFaDemoPuntatore punt_log[PH_FA_DEMO_TOCCHI_MAX];
+    unsigned n_punt_log;
+    PhFaDemoTasto tasti_log[PH_FA_DEMO_TOCCHI_MAX];
+    unsigned n_tasti_log;
 #endif
 
     double ult_x, ult_y;   /* ultima posizione del puntatore nel contenitore */
@@ -140,8 +153,12 @@ struct App {
     unsigned zoom_fin;     /* finestra del gesto di zoom del touchpad, 0 = nessuno */
 
     GtkIMContext *im;
+    /* Mentre si chiama gtk_im_context_filter_keypress il testo composto si raccoglie qui invece di
+     * partire: dopo il filtro si decide se e' un tasto (lettera semplice) o testo vero. */
+    bool im_filtrando;
+    GString *im_testo;
     struct {
-        unsigned fin, codice;
+        unsigned fin, codice, scancode, keycode;
     } premuti[PREMUTI_MAX];
     size_t n_premuti;
 };
@@ -517,6 +534,7 @@ static void azione_pulsante(Fin *f, PhFinPulsante p, GtkWidget *pulsante);
 static void ruota(App *a, Fin *f);
 static void scatta(App *a, Fin *f, bool solo_appunti);
 static void pizzico_chiudi(App *a);
+static void puntatore_esci(App *a);
 
 static void pulsante_premuto(GtkButton *b, gpointer dati)
 {
@@ -643,9 +661,68 @@ static void manda_tocco(Fin *f, int vw, int vh, int azione, int x, int y, unsign
 #ifdef PH_FINESTRA_APP_DEMO
     App *a = f->app;
     if (a->n_tocchi_log < PH_FA_DEMO_TOCCHI_MAX)
-        a->tocchi_log[a->n_tocchi_log++] = (PhFaDemoTocco){azione, pulsanti};
+        a->tocchi_log[a->n_tocchi_log++] = (PhFaDemoTocco){azione, pulsanti, f->app->meta};
 #endif
-    ph_superficie_tocco(f->sup, vw, vh, azione, x, y, pulsanti);
+    ph_superficie_tocco(f->sup, vw, vh, azione, x, y, pulsanti, f->app->meta);
+}
+
+/* Come manda_tocco, per tasti e testo (nel demo di prova si registrano). */
+static void manda_tasto(Fin *f, bool giu, unsigned codice, unsigned meta, unsigned scancode)
+{
+#ifdef PH_FINESTRA_APP_DEMO
+    App *a = f->app;
+    if (a->n_tasti_log < PH_FA_DEMO_TOCCHI_MAX)
+        a->tasti_log[a->n_tasti_log++] = (PhFaDemoTasto){giu ? 0 : 1, codice, meta, scancode, f->id};
+#endif
+    ph_superficie_tasto(f->sup, giu, codice, meta, scancode);
+}
+
+static void manda_testo(Fin *f, const char *testo)
+{
+#ifdef PH_FINESTRA_APP_DEMO
+    App *a = f->app;
+    if (a->n_tasti_log < PH_FA_DEMO_TOCCHI_MAX)
+        a->tasti_log[a->n_tasti_log++] = (PhFaDemoTasto){2, 0, 0, 0, f->id};
+#endif
+    ph_superficie_testo(f->sup, testo);
+}
+
+static void manda_puntatore(Fin *f, int vw, int vh, int azione, int x, int y, unsigned meta)
+{
+#ifdef PH_FINESTRA_APP_DEMO
+    App *a = f->app;
+    if (a->n_punt_log < PH_FA_DEMO_TOCCHI_MAX)
+        a->punt_log[a->n_punt_log++] = (PhFaDemoPuntatore){azione, meta};
+#endif
+    ph_superficie_puntatore(f->sup, vw, vh, azione, x, y, meta);
+}
+
+/* Il mouse lascia il contenuto della finestra che aveva il passaggio: ESCE (mai scartato, un ESCE in
+ * piu' non fa danni). Senza passaggio aperto non fa nulla. */
+static void puntatore_esci(App *a)
+{
+    if (a->ptr_fin == 0)
+        return;
+    Fin *f = trova_fin(a, a->ptr_fin);
+    a->ptr_fin = 0;
+    if (f != NULL)
+        manda_puntatore(f, a->ptr_vw, a->ptr_vh, PH_SRV_PUNTATORE_ESCE, a->ptr_x, a->ptr_y, 0);
+}
+
+/* Rilascia i tasti tenuti giu' di una finestra (fin = 0: di tutte): ogni TASTO giu' ha il suo su,
+ * modificatori e lettere compresi. */
+static void rilascia_tasti(App *a, unsigned fin)
+{
+    for (size_t i = 0; i < a->n_premuti;) {
+        if (fin == 0 || a->premuti[i].fin == fin) {
+            Fin *f = trova_fin(a, a->premuti[i].fin);
+            if (f != NULL)
+                manda_tasto(f, false, a->premuti[i].codice, 0, a->premuti[i].scancode);
+            a->premuti[i] = a->premuti[--a->n_premuti];
+        } else {
+            i++;
+        }
+    }
 }
 
 /* Chiude ogni tocco e ogni tasto in corso di una finestra: prima di una
@@ -658,14 +735,9 @@ static void chiudi_tocchi(App *a, Fin *f)
         manda_tocco(f, a->tocco_vw, a->tocco_vh, PH_SRV_TOCCO_ANNULLA, a->tocco_x, a->tocco_y, 0);
         a->gesto = GESTO_NESSUNO;
     }
-    for (size_t i = 0; i < a->n_premuti;) {
-        if (a->premuti[i].fin == f->id) {
-            ph_superficie_tasto(f->sup, false, a->premuti[i].codice, 0);
-            a->premuti[i] = a->premuti[--a->n_premuti];
-        } else {
-            i++;
-        }
-    }
+    rilascia_tasti(a, f->id);
+    if (a->ptr_fin == f->id) /* pausa, chiusura, cambio: il mouse non e' piu' sul contenuto */
+        puntatore_esci(a);
 }
 
 /* Porta lo stato di pausa del flusso a quello voluto (minimizzata o finestra
@@ -866,6 +938,12 @@ static bool colpo_immagine(Fin *f, double x, double y, bool fissa, int *vw, int 
         return false;
     if (!ph_superficie_rettangolo_immagine(f->sup, &ix, &iy, &iw, &ih))
         return false;
+#ifdef PH_FINESTRA_APP_DEMO
+    if (f->demo_banda) { /* nelle prove le finestre non hanno bande: se ne finge una */
+        ix += 30.0;
+        iw -= 30.0;
+    }
+#endif
     if (!ph_fa_traduci_immagine(c.x + ix, c.y + iy, iw, ih, i.video_w, i.video_h, x, y, fissa, vx,
                                 vy))
         return false;
@@ -885,7 +963,7 @@ static void sequenza_stato(GtkGesture *gs, GtkEventSequenceState st)
  * (sposta, ridimensiona, tocco); destro e centrale valgono SOLO sul contenuto di una finestra
  * app e li' diventano un tocco con il loro bit: ovunque altro (titolo, bordi, pulsanti, fuori
  * dalle finestre) non cambia niente, ne' il gesto ne' la finestra attiva. */
-static void gesto_inizia_pulsante(App *a, GtkGesture *gs, unsigned bottone, double x, double y)
+static void gesto_inizia_pulsante(App *a, GtkGesture *gs, unsigned bottone, bool da_mouse, double x, double y)
 {
     unsigned pulsanti = ph_fa_pulsante_tocco(bottone);
     if (pulsanti == 0) { /* pulsante che non va al telefono */
@@ -901,6 +979,7 @@ static void gesto_inizia_pulsante(App *a, GtkGesture *gs, unsigned bottone, doub
         }
     }
     pizzico_chiudi(a); /* prima di qualunque tocco il pizzico in corso si chiude */
+    puntatore_esci(a); /* e il passaggio del mouse: il telefono lo chiude comunque prima di un DOWN */
     /* Difesa: con GTK un secondo pulsante azzera il gesto prima di arrivare qui (vedi set_button in
      * installa), quindi questo ramo non scatta; resta per un gesto che non viene da GTK (touch
      * multiplo) e per le prove. */
@@ -942,6 +1021,9 @@ static void gesto_inizia_pulsante(App *a, GtkGesture *gs, unsigned bottone, doub
             /* Il punto deve cadere sull'immagine, non nelle bande. */
             if (!colpo_immagine(f, x, y, false, &vw, &vh, &vx, &vy))
                 break;
+            /* Versione 4: un gesto da mouse o touchpad porta il bit 7; il dito sul touchscreen no. */
+            if (da_mouse)
+                pulsanti |= PH_SRV_TOCCO_DA_MOUSE;
             manda_tocco(f, vw, vh, PH_SRV_TOCCO_GIU, vx, vy, pulsanti);
             a->gesto = GESTO_TOCCO;
             a->gesto_fin = f->id;
@@ -961,13 +1043,35 @@ static void gesto_inizia_pulsante(App *a, GtkGesture *gs, unsigned bottone, doub
     sequenza_stato(gs, GTK_EVENT_SEQUENCE_DENIED);
 }
 
+/* L'evento corrente del controller viene da un mouse o da un touchpad? Conta il dispositivo (e il
+ * tipo di evento), non solo il pulsante: un touchscreen resta un dito. */
+static bool evento_da_mouse(GtkEventController *c, unsigned bottone)
+{
+    GdkEvent *ev = gtk_event_controller_get_current_event(c);
+    GdkDevice *dev = gtk_event_controller_get_current_event_device(c);
+    bool tocco = false;
+    if (ev != NULL) {
+        GdkEventType t = gdk_event_get_event_type(ev);
+        tocco = t == GDK_TOUCH_BEGIN || t == GDK_TOUCH_UPDATE || t == GDK_TOUCH_END || t == GDK_TOUCH_CANCEL;
+    }
+    return ph_fa_da_mouse(bottone, dev != NULL ? (int)gdk_device_get_source(dev) : -1, tocco);
+}
+
+/* Maiusc, Ctrl e Alt (META_*) dall'evento corrente: finiscono nel metaState di tocchi, rotella e puntatore. */
+static void meta_da_evento(App *a, GtkEventController *c)
+{
+    a->meta = ph_fa_meta_android(gtk_event_controller_get_current_event_state(c));
+}
+
 static void gesto_inizia(GtkGestureDrag *g, double x, double y, gpointer dati)
 {
     GtkGesture *gs = GTK_GESTURE(g);
     unsigned b = gtk_gesture_single_get_current_button(GTK_GESTURE_SINGLE(gs));
-    if (b == 0) /* il tocco da touchscreen conta come pulsante sinistro */
+    bool da_mouse = evento_da_mouse(GTK_EVENT_CONTROLLER(g), b);
+    if (b == 0) /* il tocco da touchscreen conta come pulsante sinistro (ma e' un dito) */
         b = GDK_BUTTON_PRIMARY;
-    gesto_inizia_pulsante(dati, gs, b, x, y);
+    meta_da_evento(dati, GTK_EVENT_CONTROLLER(g));
+    gesto_inizia_pulsante(dati, gs, b, da_mouse, x, y);
 }
 
 /* Punto di un tocco in corso nelle coordinate del video della SUA finestra. */
@@ -1003,6 +1107,7 @@ static void gesto_aggiorna(GtkGestureDrag *g, double ox, double oy, gpointer dat
     double sx, sy;
     if (!gtk_gesture_drag_get_start_point(g, &sx, &sy))
         return;
+    meta_da_evento(dati, GTK_EVENT_CONTROLLER(g));
     gesto_aggiorna_punto(dati, sx + ox, sy + oy);
 }
 
@@ -1034,6 +1139,7 @@ static void gesto_fine(GtkGestureDrag *g, double ox, double oy, gpointer dati)
     double sx, sy;
     if (!gtk_gesture_drag_get_start_point(g, &sx, &sy))
         return;
+    meta_da_evento(dati, GTK_EVENT_CONTROLLER(g));
     gesto_fine_punto(dati, sx + ox, sy + oy);
 }
 
@@ -1061,27 +1167,60 @@ static void gesto_annulla(GtkGesture *g, GdkEventSequence *seq, gpointer dati)
     gesto_annulla_tutto(dati);
 }
 
+/* Il mouse (non il touchscreen) e' in (x, y) senza pulsanti. Sul CONTENUTO di una finestra non in
+ * pausa, sull'immagine e non su un pulsante della superficie: MUOVE a quella finestra, la visibile in
+ * quel punto (anche se non e' l'attiva: NON si porta davanti). Altrove, o con un gesto o uno zoom in
+ * corso: ESCE alla finestra che aveva il passaggio. */
+static void puntatore_passa(App *a, double x, double y)
+{
+    if (a->gesto != GESTO_NESSUNO || a->pz.aperto) {
+        puntatore_esci(a);
+        return;
+    }
+    PhFinColpo c;
+    ph_fin_trova(a->d, x, y, &c);
+    Fin *f = c.id != 0 ? trova_fin(a, c.id) : NULL;
+    int vw, vh, vx, vy;
+    if (f == NULL || c.zona != PH_FIN_ZONA_CONTENUTO || !c.valido || f->in_pausa || su_pulsante(a, x, y) ||
+        !colpo_immagine(f, x, y, false, &vw, &vh, &vx, &vy)) {
+        puntatore_esci(a);
+        return;
+    }
+    if (a->ptr_fin != f->id)
+        puntatore_esci(a); /* passa da una finestra all'altra: esce dalla vecchia, entra nella nuova */
+    a->ptr_fin = f->id;
+    a->ptr_vw = vw;
+    a->ptr_vh = vh;
+    a->ptr_x = vx;
+    a->ptr_y = vy;
+    manda_puntatore(f, vw, vh, PH_SRV_PUNTATORE_MUOVE, vx, vy, a->meta);
+}
+
 static void puntatore_mosso(GtkEventControllerMotion *m, double x, double y, gpointer dati)
 {
-    (void)m;
     App *a = dati;
     a->ult_x = x;
     a->ult_y = y;
     a->ult_valido = true;
+    meta_da_evento(a, GTK_EVENT_CONTROLLER(m));
     if (a->pz.aperto) { /* il puntatore e' uscito dal contenuto della finestra del pizzico? */
         PhFinColpo c;
         ph_fin_trova(a->d, x, y, &c);
         if (c.id != a->pz_fin || c.zona != PH_FIN_ZONA_CONTENUTO)
             pizzico_chiudi(a);
     }
+    /* Solo mouse e touchpad: il touchscreen non ha un puntatore che passa. */
+    if (evento_da_mouse(GTK_EVENT_CONTROLLER(m), GDK_BUTTON_PRIMARY))
+        puntatore_passa(a, x, y);
 }
 
 static void puntatore_uscito(GtkEventControllerMotion *m, gpointer dati)
 {
-    (void)m;
+    (void)m; /* anche il demo lo chiama con NULL: stesso percorso del gestore vero */
     App *a = dati;
     a->ult_valido = false;
     pizzico_chiudi(a);
+    puntatore_esci(a);
 }
 
 /* Con GTK >= 4.8 il touchpad manda PIXEL (unita' SURFACE), la rotella del
@@ -1129,6 +1268,8 @@ static void pizzico_passo(App *a, Fin *f, double scatti, int vw, int vh, int vx,
     PhFaPzAzione az = ph_fa_pz_passo(&a->pz, scatti, ora(), &passo);
     if (az == PH_FA_PZ_NIENTE)
         return;
+    if (az == PH_FA_PZ_INIZIO)
+        puntatore_esci(a); /* un pizzico aperto scarterebbe i movimenti: il passaggio si chiude prima */
     a->pz_fin = f->id;
     a->pz_vw = vw;
     a->pz_vh = vh;
@@ -1145,6 +1286,7 @@ static gboolean rotella(GtkEventControllerScroll *s, double dx, double dy, gpoin
 {
     bool pixel = gtk_event_controller_scroll_get_unit(s) == GDK_SCROLL_UNIT_SURFACE;
     App *a = dati;
+    meta_da_evento(a, GTK_EVENT_CONTROLLER(s));
     bool zoom = ph_fa_scroll_e_zoom(
         gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(s)));
     if (!zoom)
@@ -1178,7 +1320,7 @@ static gboolean rotella(GtkEventControllerScroll *s, double dx, double dy, gpoin
      * positivo = rotella in avanti (su), GTK da' positivo = giu': si inverte qui,
      * una volta sola; l'orizzontale ha lo stesso verso. */
     if (px != 0 || py != 0)
-        ph_superficie_rotella(f->sup, vw, vh, vx, vy, px, -py);
+        ph_superficie_rotella(f->sup, vw, vh, vx, vy, px, -py, a->meta);
     return TRUE;
 }
 
@@ -1189,28 +1331,38 @@ static Fin *finestra_attiva(App *a)
     return id != 0 ? trova_fin(a, id) : NULL;
 }
 
-/* Registra un tasto tenuto giu'. false se la tabella e' piena: in quel caso il
- * "giu'" NON va mandato (il "su" non potrebbe partire mai e il tasto resterebbe
- * premuto sul telefono). Un tasto gia' registrato (ripetizione) torna true. */
-static bool registra_premuto(App *a, Fin *f, unsigned codice)
+/* Registra un tasto tenuto giu' (per posizione fisica, `keycode` di GDK). false se la tabella e'
+ * piena: in quel caso il "giu'" NON va mandato (il "su" non potrebbe partire mai e il tasto
+ * resterebbe premuto sul telefono). Un tasto gia' registrato (ripetizione) torna true. */
+static bool registra_premuto(App *a, Fin *f, unsigned codice, unsigned scancode, unsigned keycode)
 {
     for (size_t i = 0; i < a->n_premuti; i++)
-        if (a->premuti[i].fin == f->id && a->premuti[i].codice == codice)
-            return true;
+        if (a->premuti[i].fin == f->id && a->premuti[i].keycode == keycode && a->premuti[i].codice == codice)
+            return true; /* stessa posizione e stesso codice: ripetizione. Un codice diverso (Bloc Num cambiato
+                          * a tasto giu') e' un'altra coppia: il su riporta ogni cosa davvero mandata. */
     if (a->n_premuti >= PREMUTI_MAX)
         return false;
     a->premuti[a->n_premuti].fin = f->id;
     a->premuti[a->n_premuti].codice = codice;
+    a->premuti[a->n_premuti].scancode = scancode;
+    a->premuti[a->n_premuti].keycode = keycode;
     a->n_premuti++;
     return true;
 }
 
-static gboolean tasto_premuto(GtkEventControllerKey *k, guint keyval, guint keycode,
-                              GdkModifierType m, gpointer dati)
+/* TASTO giu' (con la sua registrazione, perche' il su parta sempre). Torna TRUE: l'evento e' consumato. */
+static gboolean tasto_manda_giu(App *a, Fin *f, unsigned codice, unsigned scancode, unsigned keycode,
+                                unsigned meta)
 {
-    (void)k;
-    (void)keycode;
-    App *a = dati;
+    if (!registra_premuto(a, f, codice, scancode, keycode))
+        return TRUE; /* tabella piena: il tasto si perde, ma non resta premuto */
+    manda_tasto(f, true, codice, meta, scancode);
+    return TRUE;
+}
+
+/* Pressione di un tasto che il metodo di input NON ha preso. Dal demo (senza GTK) si arriva qui. */
+static gboolean tasto_giu(App *a, guint keyval, guint keycode, GdkModifierType m)
+{
     Fin *f = finestra_attiva(a);
     if (f == NULL || f->in_pausa)
         return FALSE;
@@ -1242,44 +1394,103 @@ static gboolean tasto_premuto(GtkEventControllerKey *k, guint keyval, guint keyc
         }
     }
 
-    /* Caratteri stampabili senza Ctrl/Alt: testo (di norma li ha gia' presi il
+    /* Versione 4: una lettera o una cifra che e' proprio il carattere della tastiera US in quella
+     * posizione e' un TASTO (giu' ora, su al rilascio), come su un PC. Gli altri caratteri restano testo. */
+    unsigned codice = 0, scancode = 0;
+    if (ph_fa_tasto_posizionale(keycode, keyval, m, &codice, &scancode))
+        return tasto_manda_giu(a, f, codice, scancode, keycode, ph_fa_meta_android(m));
+
+    /* Altri caratteri stampabili senza Ctrl/Alt: testo (di norma li ha gia' presi il
      * metodo di input; qui arrivano quando non li ha filtrati). */
     if (ph_fa_tasto_e_testo(keyval, m)) {
         char utf8[8] = {0};
         gunichar ch = gdk_keyval_to_unicode(keyval);
         g_unichar_to_utf8(ch, utf8);
-        ph_superficie_testo(f->sup, utf8);
+        manda_testo(f, utf8);
         return TRUE;
     }
 
-    unsigned codice = ph_fa_tasto_android(keyval);
+    codice = ph_fa_tasto_android(keyval);
     if (codice == 0)
         return FALSE;
-    if (!registra_premuto(a, f, codice))
-        return TRUE; /* tabella piena: il tasto si perde, ma non resta premuto */
-    ph_superficie_tasto(f->sup, true, codice, ph_fa_meta_android(m));
-    return TRUE;
+    /* Il giu' di un modificatore porta anche il proprio bit (come Android). */
+    return tasto_manda_giu(a, f, codice, ph_fa_scancode(keycode), keycode,
+                           ph_fa_meta_android(m) | ph_fa_meta_modificatore(codice));
+}
+
+/* Dopo il filtro del metodo di input: `filtrato` = lo ha preso lui; a->im_testo = cio' che ha composto
+ * (in modo sincrono) durante il filtro.
+ * - filtrato, testo = un carattere semplice (lettera o cifra US di quella posizione): parte solo TASTO,
+ *   mai tutti e due; qualunque altro testo (tasti morti, composizione vera) resta TESTO.
+ * - NON filtrato ma con testo raccolto (il metodo ha confermato un testo in sospeso e ha lasciato passare
+ *   il tasto, per esempio Invio): parte il TESTO e POI il tasto, riservati della shell compresi. */
+static gboolean tasto_dopo_im(App *a, bool filtrato, guint keyval, guint keycode, GdkModifierType m)
+{
+    if (a->im_testo->len > 0) {
+        Fin *f = finestra_attiva(a);
+        if (f != NULL && !f->in_pausa) {
+            unsigned codice = 0, scancode = 0;
+            char utf8[8] = {0};
+            g_unichar_to_utf8(gdk_keyval_to_unicode(keyval), utf8);
+            if (filtrato && ph_fa_tasto_posizionale(keycode, keyval, m, &codice, &scancode) &&
+                strcmp(a->im_testo->str, utf8) == 0)
+                tasto_manda_giu(a, f, codice, scancode, keycode, ph_fa_meta_android(m));
+            else
+                manda_testo(f, a->im_testo->str);
+        }
+        g_string_truncate(a->im_testo, 0);
+    }
+    if (filtrato)
+        return TRUE;
+    return tasto_giu(a, keyval, keycode, m);
+}
+
+static gboolean tasto_premuto(GtkEventControllerKey *k, guint keyval, guint keycode,
+                              GdkModifierType m, gpointer dati)
+{
+    App *a = dati;
+    GdkEvent *ev = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(k));
+    bool filtrato = false;
+    /* Il metodo di input si chiama qui (e non dal controller) per sapere che cosa ha composto prima
+     * che il testo parta: vedi tasto_dopo_im. */
+    g_string_truncate(a->im_testo, 0);
+    a->im_filtrando = true;
+    if (ev != NULL)
+        filtrato = gtk_im_context_filter_keypress(a->im, ev);
+    a->im_filtrando = false;
+    return tasto_dopo_im(a, filtrato, keyval, keycode, m);
+}
+
+/* Rilascio: per OGNI giu' registrato con questa posizione parte il su (anche se il metodo di input
+ * si prende il rilascio). */
+static void tasto_su(App *a, guint keycode, GdkModifierType m)
+{
+    for (size_t i = 0; i < a->n_premuti;) {
+        if (a->premuti[i].keycode != keycode) {
+            i++;
+            continue;
+        }
+        Fin *f = trova_fin(a, a->premuti[i].fin);
+        if (f != NULL) {
+            /* Alla fine di un modificatore lo stato dell'evento lo contiene ancora: il su non lo porta. */
+            unsigned meta = ph_fa_meta_android(m) & ~ph_fa_meta_modificatore(a->premuti[i].codice);
+            manda_tasto(f, false, a->premuti[i].codice, meta, a->premuti[i].scancode);
+        }
+        a->premuti[i] = a->premuti[--a->n_premuti];
+    }
 }
 
 static void tasto_rilasciato(GtkEventControllerKey *k, guint keyval, guint keycode,
                              GdkModifierType m, gpointer dati)
 {
-    (void)k;
-    (void)keycode;
+    (void)keyval;
     App *a = dati;
-    unsigned codice = ph_fa_tasto_android(keyval);
-    if (codice == 0)
-        return;
-    /* Il "su" parte solo per un "giu'" mandato davvero (e alla stessa finestra). */
-    for (size_t i = 0; i < a->n_premuti; i++) {
-        if (a->premuti[i].codice != codice)
-            continue;
-        Fin *f = trova_fin(a, a->premuti[i].fin);
-        if (f != NULL)
-            ph_superficie_tasto(f->sup, false, codice, ph_fa_meta_android(m));
-        a->premuti[i] = a->premuti[--a->n_premuti];
-        return;
+    GdkEvent *ev = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(k));
+    if (ev != NULL) {
+        a->im_filtrando = false; /* un commit al rilascio parte subito come testo */
+        (void)gtk_im_context_filter_keypress(a->im, ev);
     }
+    tasto_su(a, keycode, m);
 }
 
 /* Rilascio di Ctrl: lo zoom in corso finisce. */
@@ -1361,9 +1572,15 @@ static void testo_composto(GtkIMContext *im, const char *testo, gpointer dati)
 {
     (void)im;
     App *a = dati;
+    if (testo == NULL || testo[0] == '\0')
+        return;
+    if (a->im_filtrando) { /* dentro tasto_premuto: decide tasto_dopo_im */
+        g_string_append(a->im_testo, testo);
+        return;
+    }
     Fin *f = finestra_attiva(a);
-    if (f != NULL && !f->in_pausa && testo != NULL && testo[0] != '\0')
-        ph_superficie_testo(f->sup, testo);
+    if (f != NULL && !f->in_pausa)
+        manda_testo(f, testo);
 }
 
 static void fuoco_entra(GtkEventControllerFocus *c, gpointer dati)
@@ -1373,20 +1590,22 @@ static void fuoco_entra(GtkEventControllerFocus *c, gpointer dati)
     gtk_im_context_focus_in(a->im);
 }
 
+/* Tutto cio' che segue la perdita del fuoco, senza il metodo di input (il demo arriva qui). */
+static void fuoco_perso(App *a)
+{
+    pizzico_chiudi(a); /* perdita del fuoco */
+    /* Nessun tasto resta premuto sul telefono se la tastiera se ne va (modificatori e lettere compresi),
+     * e il mouse non ha piu' il passaggio. */
+    rilascia_tasti(a, 0);
+    puntatore_esci(a);
+}
+
 static void fuoco_esce(GtkEventControllerFocus *c, gpointer dati)
 {
     (void)c;
     App *a = dati;
     gtk_im_context_focus_out(a->im);
-    pizzico_chiudi(a); /* perdita del fuoco */
-    /* Nessun tasto resta premuto sul telefono se la tastiera se ne va. */
-    while (a->n_premuti > 0) {
-        size_t i = a->n_premuti - 1;
-        Fin *f = trova_fin(a, a->premuti[i].fin);
-        if (f != NULL)
-            ph_superficie_tasto(f->sup, false, a->premuti[i].codice, 0);
-        a->n_premuti--;
-    }
+    fuoco_perso(a);
 }
 
 /* ======================================================================
@@ -2344,6 +2563,7 @@ static void distruggi(GtkWidget *radice, gpointer dati)
     }
     gtk_im_context_set_client_widget(a->im, NULL);
     g_object_unref(a->im);
+    g_string_free(a->im_testo, TRUE);
     g_ptr_array_free(a->fin, TRUE);
     ph_fin_libera(a->d);
     ph_fa_chiavi_libera(a->chiavi);
@@ -2425,6 +2645,7 @@ void ph_finestra_app_installa(PhShell *sh)
 
     /* Tastiera: fuoco alla finestra attiva (le cornici sono focalizzabili). */
     a->im = gtk_im_multicontext_new();
+    a->im_testo = g_string_new(NULL);
     gtk_im_context_set_client_widget(a->im, a->cont);
     g_signal_connect(a->im, "commit", G_CALLBACK(testo_composto), a);
     GtkGesture *zm = gtk_gesture_zoom_new();
@@ -2436,7 +2657,7 @@ void ph_finestra_app_installa(PhShell *sh)
     gtk_widget_add_controller(a->cont, GTK_EVENT_CONTROLLER(zm));
 
     GtkEventController *ta = gtk_event_controller_key_new();
-    gtk_event_controller_key_set_im_context(GTK_EVENT_CONTROLLER_KEY(ta), a->im);
+    /* Il metodo di input NON e' agganciato al controller: lo chiama tasto_premuto (vedi sopra). */
     g_signal_connect(ta, "key-pressed", G_CALLBACK(tasto_premuto), a);
     g_signal_connect(ta, "key-released", G_CALLBACK(tasto_rilasciato), a);
     g_signal_connect(ta, "modifiers", G_CALLBACK(modificatori_cambiati), a);
@@ -2862,6 +3083,14 @@ static bool demo_punto(App *a, Fin *f, const char *zona, double *x, double *y)
         *x = c.x + c.w / 2.0;
         *y = c.y + c.h / 2.0;
         atteso = PH_FIN_ZONA_CONTENUTO;
+    } else if (strcmp(zona, "banda") == 0) {
+        /* Dentro il contenuto ma fuori dall'immagine (banda a riposo): se non c'e', false. */
+        int vw, vh, vx, vy;
+        *x = c.x + 1.0;
+        *y = c.y + c.h / 2.0;
+        if (colpo_immagine(f, *x, *y, false, &vw, &vh, &vx, &vy))
+            return false;
+        atteso = PH_FIN_ZONA_CONTENUTO;
     } else if (strcmp(zona, "titolo") == 0) {
         *x = i.rect.x + 60.0; /* tra il pulsante indietro e quelli di destra */
         *y = i.rect.y + 10.0;
@@ -2904,7 +3133,19 @@ bool ph_finestra_app_demo_mouse(PhShell *sh, unsigned indice, const char *zona, 
     if (f == NULL || !demo_punto(a, f, zona, &x, &y))
         return false;
     if (strcmp(azione, "giu") == 0) {
-        gesto_inizia_pulsante(a, NULL, bottone, x, y);
+        gesto_inizia_pulsante(a, NULL, bottone, true, x, y); /* come un mouse */
+    } else if (strcmp(azione, "giu-dito") == 0) {
+        gesto_inizia_pulsante(a, NULL, bottone, false, x, y); /* come un dito sul touchscreen */
+    } else if (strcmp(azione, "passa") == 0) {
+        puntatore_passa(a, x, y); /* mouse senza pulsanti sul punto della zona */
+    } else if (strcmp(azione, "esci") == 0) {
+        puntatore_uscito(NULL, a); /* il gestore vero */
+    } else if (strcmp(azione, "fuoco") == 0) {
+        fuoco_perso(a);
+    } else if (strcmp(azione, "banda-si") == 0 || strcmp(azione, "banda-no") == 0) {
+        f->demo_banda = strcmp(azione, "banda-si") == 0;
+    } else if (strcmp(azione, "in-pausa-si") == 0 || strcmp(azione, "in-pausa-no") == 0) {
+        f->in_pausa = strcmp(azione, "in-pausa-si") == 0; /* solo la bandiera, senza fermare il flusso */
     } else if (strcmp(azione, "muovi") == 0) {
         gesto_aggiorna_punto(a, x + 3.0, y + 2.0);
     } else if (strcmp(azione, "su") == 0) {
@@ -2932,6 +3173,58 @@ void ph_finestra_app_demo_tocchi_azzera(PhShell *sh)
     App *a = app_da_shell(sh);
     if (a != NULL)
         a->n_tocchi_log = 0;
+}
+
+unsigned ph_finestra_app_demo_puntatori(PhShell *sh, PhFaDemoPuntatore *out, unsigned max)
+{
+    App *a = app_da_shell(sh);
+    if (a == NULL)
+        return 0;
+    unsigned n = a->n_punt_log < max ? a->n_punt_log : max;
+    memcpy(out, a->punt_log, n * sizeof *out);
+    return n;
+}
+
+unsigned ph_finestra_app_demo_tasti(PhShell *sh, PhFaDemoTasto *out, unsigned max)
+{
+    App *a = app_da_shell(sh);
+    if (a == NULL)
+        return 0;
+    unsigned n = a->n_tasti_log < max ? a->n_tasti_log : max;
+    memcpy(out, a->tasti_log, n * sizeof *out);
+    return n;
+}
+
+void ph_finestra_app_demo_input_azzera(PhShell *sh)
+{
+    App *a = app_da_shell(sh);
+    if (a != NULL) {
+        a->n_tocchi_log = 0;
+        a->n_punt_log = 0;
+        a->n_tasti_log = 0;
+    }
+}
+
+void ph_finestra_app_demo_meta(PhShell *sh, unsigned meta)
+{
+    App *a = app_da_shell(sh);
+    if (a != NULL)
+        a->meta = meta;
+}
+
+bool ph_finestra_app_demo_tasto(PhShell *sh, unsigned keyval, unsigned keycode, unsigned modificatori, bool giu,
+                                bool filtrato, const char *composto)
+{
+    App *a = app_da_shell(sh);
+    if (a == NULL)
+        return false;
+    if (!giu) {
+        tasto_su(a, keycode, (GdkModifierType)modificatori);
+        return true;
+    }
+    g_string_assign(a->im_testo, composto != NULL ? composto : "");
+    gboolean r = tasto_dopo_im(a, filtrato, keyval, keycode, (GdkModifierType)modificatori);
+    return r != FALSE;
 }
 
 bool ph_finestra_app_demo_gesto_in_corso(PhShell *sh)

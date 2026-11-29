@@ -49,6 +49,7 @@ typedef struct {
     bool mostra_errore;                /* riga d'errore sotto il campo */
     bool cerca_di_nuovo;               /* pulsante «Cerca di nuovo» */
     bool comandi_attivi;               /* false durante un tentativo: tutto inattivo */
+    bool pulsante_annulla;             /* «Cancel»: solo con telefono_nuovo E una funzione di annullamento */
 } PhCnxContenuto;
 
 /* Dallo stato del collegamento, dalla fase e dal fatto che ci sia gia' stato
@@ -56,6 +57,16 @@ typedef struct {
  * nulla da mostrare (COLLEGATO, BLOCCATO, CHIUSO): il chiamante lascia
  * l'ultimo contenuto con i comandi inattivi. */
 bool ph_cnx_contenuto_per(const PhSrvCollegamento *c, PhCnxFase fase, PhCnxContenuto *k);
+
+/* Come ph_cnx_contenuto_per, sapendo se la scheda ha una funzione di
+ * annullamento (ph_connessione_imposta_annulla). Con c->telefono_nuovo la
+ * scheda non mostra mai «cerco il telefono gia' abbinato»: in CERCO ci sono le
+ * istruzioni per abbinarne uno nuovo (titolo «Connect another phone»), in
+ * NON_ABBINATO il campo del codice, in PERSO cio' che c'e' sempre. Il pulsante
+ * «Cancel» c'e' in ogni stato che mostra qualcosa, solo se telefono_nuovo e
+ * ha_annulla. Senza telefono_nuovo e senza funzione e' identica alla
+ * precedente. */
+bool ph_cnx_contenuto_per_con(const PhSrvCollegamento *c, PhCnxFase fase, bool ha_annulla, PhCnxContenuto *k);
 
 /* Fase dopo l'arrivo di un nuovo stato del collegamento: l'errore appartiene
  * alla vista del codice, «riuscito» dura finche' il collegamento riparte.

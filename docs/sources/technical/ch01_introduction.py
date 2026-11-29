@@ -32,7 +32,7 @@ S2 = p("Four rules shape every design choice in the code. They come from the pro
 
 S3 = p("What is needed to build and run YASDE, as declared by the " + c("meson.build") + " files.", lead=True) + \
     table(["Where", "Requirement"], [
-        ["PC, language and build", "C17, warnings as errors, Meson; tests run under AddressSanitizer. Version 2.3.0 (" + c("meson.build") + " at the root)."],
+        ["PC, language and build", "C17, warnings as errors, Meson; tests run under AddressSanitizer. Version 2.4.0 (" + c("meson.build") + " at the root)."],
         ["PC, libraries", "OpenSSL (TLS 1.3, RSA, AES-GCM, HKDF, SPAKE2 arithmetic), FFmpeg (" + c("libavcodec") + ", " + c("libavformat") +
          ", " + c("libavutil") + ", " + c("libswscale") + "), Vulkan headers and loader (to detect hardware decoding), Opus, PipeWire (" +
          c("libpipewire-0.3") + "), GTK 4.14 or newer for the shell, pthreads."],
@@ -77,8 +77,8 @@ S5 = p("The table lists the places where this manual states that the code does n
         ["The panel goes off again after the inactivity time chosen by the user.",
          "Only the first input from the PC turns it off again; there is no inactivity timer on the PC.", "see chapter 10"],
         ["The panel turns on when the last window closes.", "Closing the last window does not turn the panel on while YASDE is connected.", "see chapter 10"],
-        ["The mouse is one finger.", "True for the left button only. The right and middle buttons pressed on the content of an app window "
-         "reach the phone as real mouse buttons (context menu, open in a new tab), as DeX does.", "see chapter 10"],
+        ["The mouse is one finger.", "Not any more (version 2.4). In an app window the mouse is a real mouse, left button included, and a mouse that only moves "
+         "reaches the app as hover; the finger on the touchscreen of the PC stays a finger. Shift, Ctrl and Alt are real keys and every key carries its physical position.", "see chapter 10"],
         ["Minimum refresh rate set to 60 Hz when the panel goes off.",
          "Set to the highest rate with the same resolution (capped by the user's peak rate) only if the measured rate is lower.", "see chapter 10"],
     ], "«TAB» — Where code and design documents differ") + \

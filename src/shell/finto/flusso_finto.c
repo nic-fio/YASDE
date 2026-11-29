@@ -593,7 +593,12 @@ void finto_flusso_input(void *b, void *p, const PhSrvInput *in)
         fprintf(stderr, "finto: rotella %d,%d a %d,%d\n", in->orizzontale, in->verticale, in->x, in->y);
         break;
     case PH_SRV_IN_TASTO:
-        fprintf(stderr, "finto: tasto %u %s (meta %u)\n", in->codice, in->giu ? "giu'" : "su", in->meta);
+        fprintf(stderr, "finto: tasto %u %s (meta %u, scancode %u)\n", in->codice, in->giu ? "giu'" : "su", in->meta,
+                in->scancode);
+        break;
+    case PH_SRV_IN_PUNTATORE:
+        /* Solo l'azione: niente coordinate nel log. */
+        fprintf(stderr, "finto: puntatore %s\n", in->azione == PH_SRV_PUNTATORE_ESCE ? "esce" : "muove");
         break;
     case PH_SRV_IN_TESTO:
         fprintf(stderr, "finto: testo di %zu byte\n", strlen(in->testo));

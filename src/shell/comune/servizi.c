@@ -1615,29 +1615,41 @@ static void input(PhSrvFlusso *f, const PhSrvInput *in)
 }
 
 void ph_srv_flusso_tocco(PhSrvFlusso *f, int video_w, int video_h, int azione, int x, int y,
-                         unsigned pulsanti)
+                         unsigned pulsanti, unsigned meta)
 {
     if (azione < PH_SRV_TOCCO_GIU || azione > PH_SRV_TOCCO_ANNULLA || !coordinate_valide(video_w, video_h, x, y))
         return;
     PhSrvInput in = {.tipo = PH_SRV_IN_TOCCO, .video_w = video_w, .video_h = video_h, .azione = azione,
-                     .x = x, .y = y, .pulsanti = pulsanti};
+                     .x = x, .y = y, .pulsanti = pulsanti, .meta = meta};
+    input(f, &in);
+}
+
+void ph_srv_flusso_puntatore(PhSrvFlusso *f, int video_w, int video_h, int azione, int x, int y,
+                             unsigned meta)
+{
+    /* Stessi controlli di coordinate del tocco: anche l'ESCE porta l'ultimo punto noto. */
+    if (azione < PH_SRV_PUNTATORE_MUOVE || azione > PH_SRV_PUNTATORE_ESCE ||
+        !coordinate_valide(video_w, video_h, x, y))
+        return;
+    PhSrvInput in = {.tipo = PH_SRV_IN_PUNTATORE, .video_w = video_w, .video_h = video_h, .azione = azione,
+                     .x = x, .y = y, .meta = meta};
     input(f, &in);
 }
 
 void ph_srv_flusso_rotella(PhSrvFlusso *f, int video_w, int video_h, int x, int y, int orizzontale,
-                           int verticale)
+                           int verticale, unsigned meta)
 {
     if (!coordinate_valide(video_w, video_h, x, y))
         return;
     PhSrvInput in = {.tipo = PH_SRV_IN_ROTELLA, .video_w = video_w, .video_h = video_h, .x = x, .y = y,
                      .orizzontale = CLAMP(orizzontale, -32767, 32767),
-                     .verticale = CLAMP(verticale, -32767, 32767)};
+                     .verticale = CLAMP(verticale, -32767, 32767), .meta = meta};
     input(f, &in);
 }
 
-void ph_srv_flusso_tasto(PhSrvFlusso *f, bool giu, unsigned codice, unsigned meta)
+void ph_srv_flusso_tasto(PhSrvFlusso *f, bool giu, unsigned codice, unsigned meta, unsigned scancode)
 {
-    PhSrvInput in = {.tipo = PH_SRV_IN_TASTO, .giu = giu, .codice = codice, .meta = meta};
+    PhSrvInput in = {.tipo = PH_SRV_IN_TASTO, .giu = giu, .codice = codice, .meta = meta, .scancode = scancode};
     input(f, &in);
 }
 

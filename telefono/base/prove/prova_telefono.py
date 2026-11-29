@@ -265,7 +265,7 @@ def prova_saluto():
     p, righe = lancia(False)
     print("log avvio:", righe)
     s = apri()
-    msg(s, 1, struct.pack(">H", 3))
+    msg(s, 1, struct.pack(">H", 4))
     t, b = leggi(s)
     ver, api, w, h, dpi = struct.unpack(">5H", b[:10])
     n = struct.unpack(">H", b[10:12])[0]

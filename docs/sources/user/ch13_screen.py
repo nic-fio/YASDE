@@ -16,7 +16,7 @@ S1 = p("The apps you see in YASDE run on virtual screens, not on the phone's rea
        "and the apps keep running.", lead=True) + FLUSSO + ul([
     "Right after the connection succeeds YASDE turns the panel off, once. If the phone refuses (it is locked or in a call), it does not insist.",
     "If you take the phone in hand and touch its screen, press a button, unlock it, or a call arrives or is in progress, the panel turns on by itself and stays on while you use the phone.",
-    "At the first input you give from the PC after that, the panel turns off again.",
+    "At the first input you give from the PC after that (a click, a key, the wheel; not just moving the mouse), the panel turns off again.",
     "If the phone was already “in hand” at the moment of the connection, the panel is not turned off.",
     "Closing the last app window does not turn the panel on again. It comes back on only if you unlock or touch the phone, at a call, when you use the switch below, or when YASDE closes.",
 ]) + table(["Control", "What it does"], [

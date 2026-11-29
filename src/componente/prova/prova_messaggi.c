@@ -87,6 +87,13 @@ static void prova_scrittura(void)
                              0xfb, 0x50},
            20);
 
+    /* PUNTATORE (versione 4): id, larghezza, altezza, azione, x, y, modificatori */
+    VERIFICA(ph_msg_inizia(&b, PH_MSG_PUNTATORE) == 0 && ph_msg_u32(&b, 3) == 0 && ph_msg_u16(&b, 720) == 0 &&
+             ph_msg_u16(&b, 1280) == 0 && ph_msg_u8(&b, 1) == 0 && ph_msg_u16(&b, 5) == 0 &&
+             ph_msg_u16(&b, 6) == 0 && ph_msg_u32(&b, 0x1001) == 0 && ph_msg_finisci(&b) == 0);
+    uguali(&b, (const uint8_t[]){0x56, 0, 0, 0, 17, 0, 0, 0, 3, 0x02, 0xd0, 0x05, 0x00, 1, 0, 5, 0, 6, 0, 0, 0x10, 0x01},
+           22);
+
     /* stringa vuota e NULL */
     VERIFICA(ph_msg_inizia(&b, PH_MSG_TESTO) == 0 && ph_msg_stringa(&b, "") == 0 && ph_msg_stringa(&b, NULL) == 0 &&
              ph_msg_finisci(&b) == 0);

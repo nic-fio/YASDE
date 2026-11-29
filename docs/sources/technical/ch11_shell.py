@@ -148,9 +148,9 @@ S5 = p("The skeleton is " + c("src/shell/ossatura/") + ". " + c("main.c") + " on
     "wallpaper images (" + c("ph_cfg_pulisci_sfondi") + ").",
     "<b>On activation:</b> real services (" + c("ph_ossatura_servizi_veri") + "), " + c("ph_shell_nuova") + ", the host "
     "window (" + c("ph_finestra_nuova") + "), the pieces, and the clipboard link (" + c("ph_appunti_installa") + ").",
-    "<b>The host window</b> is a resizable " + c("GtkApplicationWindow") + " titled " + ui("YASDE") + " with a header bar that carries the full-screen button, default size 980×584, "
+    "<b>The host window</b> is a resizable " + c("GtkApplicationWindow") + " titled " + ui("YASDE") + " with a header bar that carries the phone menu button (on the left, " + rif("The phone menu and the switch of phone") + ") and the full-screen button, default size 980×584, "
     "minimum 640×420, with the shell root as its content. F11 is caught on the window before any inner window sees it. "
-    "In full screen a 6 px strip at the top (" + c("PH_STRATO_TITOLO_HOST") + ") expands to a title row on hover.",
+    "In full screen a 6 px strip at the top (" + c("PH_STRATO_TITOLO_HOST") + ") expands to a title row on hover; the row has its own copy of the phone menu button, and the strip does not fold back while that menu is open.",
     "<b>Host visibility:</b> " + c("ph_host_visibile_da_stato") + " reads the toplevel state: minimized or suspended means "
     "not visible. The skeleton tells the shell with " + c("ph_shell_imposta_host") + " and every video stream goes to pause.",
 ]) + p("What covers the shell is decided by " + c("ph_ossatura_vista") + " (in " + c("src/shell/ossatura/logica.c") + "): "
@@ -217,7 +217,7 @@ S6 = p("Short descriptions of the pieces; the real behavior is in each folder's 
          "host window is not visible, the phone popup with the mirror switch and the physical panel switch, and the volume popup."],
         ["<b>Transfer</b>", "Send and receive panels with queues, the folder navigator and the APK confirmation (chapter 13)."],
         ["<b>Connection</b>", "Card over the default gradient: instructions and a search spinner when no phone was ever paired; "
-         "a code field and a pair button when the phone does not know the PC, an expander for typing an address and port by hand, and a " + ui("Search again") + " button. The code is read at click, passed to " + c("ph_srv_abbina")
+         "a code field and a pair button when the phone does not know the PC, an expander for typing an address and port by hand, and a " + ui("Search again") + " button. When the user chose " + ui("Connect another phone") + " the card never says that it looks for the phone already paired: the title is " + ui("Connect another phone") + ", it shows the instructions for pairing a new phone or the code field, and a " + ui("Cancel") + " button, present only in this mode and only if whoever created the card gave it a function (" + c("ph_connessione_imposta_annulla") + "). A click on " + ui("Cancel") + " cancels the card's own pending request, switches the commands off, empties the code and address fields and calls the function once, from the click handler; whoever receives it may destroy the card only from a later turn of the main loop. The commands come back as soon as the link publishes a state that is no longer in this mode, or when the function is set again, or when the card is hidden and shown again, so there is never a visible card with everything off for ever. The code is read at click, passed to " + c("ph_srv_abbina")
          + ", and the field is emptied after every attempt. Pairing code, addresses, ports and serial numbers never reach disk or logs."],
     ], "«TAB» — The pieces of the shell, in short")
 
@@ -295,12 +295,19 @@ S9 = p("The fake backend (" + c("src/shell/finto/") + ", " + c("finto" ) + " mea
     c("demo-ossatura") + " is the whole shell with the pieces present, over the fake backend.",
 ])
 
+S5b = p("From version 2.4 several phones can be paired and the user switches between them in the same window. Only one phone is active at a time. The code is in " + c("src/shell/ossatura/") + ": " + c("cambio.c") + " and " + c("cambio.h") + " (the switch), " + c("finestra.c") + " (the menu), " + c("logica.c") + " (the list), " + c("velo.c") + " (the " + ui("Cancel") + " function given to the connection card), and in " + c("src/collegamento/") + " (the options " + c("seriale_voluto") + " and " + c("telefono_nuovo") + ", " + rif("Choosing the phone: wanted serial and new phone") + ").", lead=True) + \
+    p("<b>The menu.</b> A menu button on the left of the title bar of the host window, and a second identical one in the strip of full screen, each with a " + c("GtkPopover") + " of its own (a surface of its own, because the popups of the shell live under the veil and the connection card, and the menu is needed exactly there). At each opening the list of paired phones is read again (" + c("telefoni.toml") + ") and the content is rebuilt: one row per phone with its name, never its serial number, and a check mark on the active one; a separator; and " + ui("Connect another phone") + ". " + c("ph_ossatura_menu_telefoni") + " builds the list: two phones with the same name get “ (2)”, “ (3)”… after it; an empty name becomes a translated placeholder; control characters in a name become spaces and the text is made valid UTF-8. " + ui("Connect another phone") + " is inactive when the link is already in that mode and no phone is connected yet. Choosing the phone that is already active does nothing. The button has the accessible name and tooltip " + ui("Phones") + ".") + \
+    p("<b>The switch is a restart.</b> It is not done live: the state is closed as at exit and the shell starts again towards the chosen phone, keeping the " + c("GtkWindow") + " alive (destroying it would end the " + c("GtkApplication") + "). The order, always from an idle turn of the main loop and never from a click handler, is: (1) the menu closes and the current preferences of the old services are copied; (2) the host window detaches its shell and the shell is freed (the video streams close), the queue is drained; (3) " + c("ph_servizi_libera") + " returns only when the closing is finished, so the first phone has been restored (as at the exit of YASDE: panel, volume, timeout) before the second one connects; the queue is drained again; (4) new services for the chosen phone, new shell, the window is reattached and the pieces installed. The windows of the first phone are therefore closed, and the desktop (wallpaper, icons, widgets) of the second one is its own profile, loaded when it connects. The thread of the interface stays still for a few seconds during step 3: accepted. A request that arrives while a restart is waiting or running is ignored; a closing of the application during a restart is remembered and done when the restart ends.") + \
+    p("<b>Cancel and failures.</b> " + ui("Cancel") + " on the connection card restarts towards the phone that was active before (none: a normal start, as at launch). If the new services cannot be created the shell tries again in normal mode, as at launch; if that also fails it writes a generic message on stderr and closes the application in order. Serial numbers stay inside " + c("cambio.c") + " and are never written in a log.") + \
+    warn("The switch has not been tried live on a real phone at the time of writing, and no second phone was available to try the switch between two real ones: it is covered by tests with the fake backend and fake links only.")
+
 CHAPTER = ("The shell", [
     ("Overview and pieces", S1),
     ("Layers, popups and piece handlers", S2),
     ("Threads and delivery to the GTK thread", S3 + S3b),
     ("The services and their backends", S4),
     ("The skeleton", S5),
+    ("The phone menu and the switch of phone", S5b),
     ("The pieces of the shell", S6),
     ("The video surface", S7),
     ("Style, resources and accessibility", S8),

@@ -34,7 +34,7 @@ S2 = p("Until a phone is paired, the whole YASDE window is the connection screen
          + " and the reason YASDE gives. If several phones are found: " + ui("There are several phones on the network: I am using the first one found.")],
     ], "«TAB» — The states of the connection screen") + \
     p("Above the title the card always shows the name YASDE, “Yet Another Samsung Dex Emulator” and the line “Independent project, not affiliated with Samsung”.") + \
-    p("YASDE works with one phone at a time. It finds phones by listening on the local network, so you never type an "
+    p("YASDE works with one phone at a time; if you have paired more than one you can pass from one to the other (" + rif("Switching between phones") + "). It finds phones by listening on the local network, so you never type an "
       "address, except in the special case described in " + rif("If the phone does not show up") + ".")
 
 S3 = flow([
@@ -100,6 +100,29 @@ S7 = p("The most frequent problem at the first connection is that the screen sta
     "Press " + ui("Search again") + ".",
 ])
 
+S8 = p("You can pair more than one phone with YASDE, for example your own and a work phone. Only one phone is connected at a time, and each phone keeps its own desktop (wallpaper, icons, widgets). "
+       "The phones are chosen from the phone menu.", lead=True) + ul([
+    "The phone menu is the button with three lines at the left end of the title bar of the YASDE window. In full screen, move the pointer to the top edge: the bar slides down and has the same button.",
+    "The menu lists the paired phones by the name the phone gives itself, with a check mark on the one that is connected. If two phones have the same name, the second is shown with “ (2)” after it, the third with “ (3)”. "
+    "Under the list there is " + ui("Connect another phone") + ".",
+    "At every start YASDE connects to the phone it used most recently.",
+]) + note("the menu never shows serial numbers or network addresses.", "Names only.")
+
+S9 = steps([
+    "Open the phone menu and click the name of the other phone. If it is the phone that is already connected, nothing happens.",
+    "YASDE closes the windows of the first phone and puts that phone back as it was, exactly as when you quit YASDE (panel, volume, screen timeout). Only then does it connect to the other phone, in the same window.",
+    "While it connects you see the screens of a normal start (for example " + ui("Phone locked") + " if the other phone is locked). Then the desktop of that phone appears.",
+]) + warn("switching is a restart of the application's state: the windows that were open on the first phone are closed (not moved) and the apps keep running only on that phone. When you switch back, open the apps again. "
+          "The switch between two real phones has not been tried live yet.", "Windows close.") + p("To pass back, open the menu and choose the first phone.")
+
+S10 = p("To add a phone that is not paired yet without leaving YASDE:", lead=True) + steps([
+    "Open the phone menu and click " + ui("Connect another phone") + ". The entry is grayed out while the screen of this mode is already shown and no phone is connected yet. As above, the first phone is put back as it was.",
+    "The screen is titled " + ui("Connect another phone") + " and says what to do on the new phone, as for the first pairing (" + rif("Pairing step by step") + "). The phones already paired are ignored: YASDE connects only to a new one. "
+    "If it finds more than one new phone it uses the first and says so.",
+    "Pair the new phone with its six-digit code as in " + rif("Pairing step by step") + ". When the pairing is done YASDE connects to that phone and shows its desktop. From then on it appears in the menu.",
+    "If you change your mind, click " + ui("Cancel") + ": YASDE goes back to the phone you were using before (and, if there was none, starts as usual).",
+]) + note(ui("Cancel") + " is on the screen only in this mode, and it works while YASDE is looking for the new phone and while the pairing code is being asked. After the click the buttons are off for a moment, until YASDE has gone back.", "Cancel.")
+
 CHAPTER = ("Connecting the phone", [
     ("Before you start", S1),
     ("The Connect your phone screen", S2),
@@ -108,4 +131,6 @@ CHAPTER = ("Connecting the phone", [
     ("If the phone does not show up", S5),
     ("Stuck on Looking for phones on the network", S7),
     ("Later connections", S6),
+    ("Switching between phones", S8 + S9),
+    ("Connecting another phone", S10),
 ])

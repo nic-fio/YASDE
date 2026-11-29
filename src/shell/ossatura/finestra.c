@@ -4,6 +4,8 @@
  * nasconde la barra e una striscia di 6 px sul bordo alto si espande a 36 px
  * al passaggio del mouse. Qui nasce anche lo stato host (4.14): finestra
  * minimizzata o sospesa -> ph_shell_imposta_host. */
+#include <string.h>
+
 #include "config/lingua.h"
 #include "logica.h"
 #include "ossatura.h"
@@ -19,7 +21,27 @@ typedef struct {
     GdkSurface *superficie; /* quella a cui sono collegato "notify::state" */
     gulong id_stato;
     bool visibile;          /* ultimo stato host comunicato */
+    /* Menu dei telefoni (YASDE 2.4). Due pulsanti uguali: uno nella barra del titolo, uno nella
+     * striscia dello schermo intero. Ognuno ha un GtkPopover (superficie propria: i popup della
+     * shell vivono sotto il velo e la scheda di connessione, e il menu serve proprio li'). */
+    PhFinestraMenu menu;
+    bool ha_menu;
+    GtkWidget *menu_barra;      /* GtkMenuButton nella barra del titolo (resta per sempre) */
+    GtkWidget *menu_striscia;   /* GtkMenuButton nella striscia (nasce con la striscia) */
+    GtkEventController *mov_striscia; /* movimento del puntatore sulla striscia */
+    bool popover_striscia_aperto; /* la striscia non si richiude finche' e' aperto */
+    int intero_prova;           /* solo prove: -1 = lo dice la finestra, 0/1 = forzato (lo schermo
+                                   virtuale di prova non da' lo schermo intero) */
 } Finestra;
+
+static bool e_intero(Finestra *f)
+{
+    return f->intero_prova >= 0 ? f->intero_prova == 1 : gtk_window_is_fullscreen(f->win);
+}
+
+/* Icona del menu dei telefoni: tre linee, nello stile delle altre icone della barra del titolo
+ * (tratto da 1.5 su 16x16, spigoli vivi). Non e' nel mockup e non e' un file: solo un tracciato. */
+static const PhShellIcona ICONA_MENU = {"M2.5 4h11M2.5 8h11M2.5 12h11", NULL, 16, 16, 1.5f, 16, 16, true};
 
 /* ---- Stato host (4.14) --------------------------------------------------- */
 static void host_aggiorna(Finestra *f)
@@ -29,7 +51,7 @@ static void host_aggiorna(Finestra *f)
     bool visibile = true;
     if (f->superficie != NULL && GDK_IS_TOPLEVEL(f->superficie))
         visibile = ph_host_visibile_da_stato(gdk_toplevel_get_state(GDK_TOPLEVEL(f->superficie)));
-    bool intero = gtk_window_is_fullscreen(f->win);
+    bool intero = e_intero(f);
     if (visibile != f->visibile) {
         f->visibile = visibile;
         if (!visibile)
@@ -89,24 +111,31 @@ static void su_pulsante(GtkButton *b, gpointer dati)
     schermo_intero_alterna(dati);
 }
 
-static void su_schermo_intero(GObject *o, GParamSpec *p, gpointer dati)
+static void aspetto_intero(Finestra *f)
 {
-    (void)o;
-    (void)p;
-    Finestra *f = dati;
-    bool intero = gtk_window_is_fullscreen(f->win);
-    if (f->sh == NULL)
-        return;
+    bool intero = e_intero(f);
     /* Nella barra del titolo l'etichetta cambia; in schermo intero la barra
      * non c'e' e compare la striscia. Entrare e uscire non tocca i flussi. */
     if (intero)
         ph_shell_etichetta(f->pulsante, ph_t("Esci da schermo intero"), ph_t("Esci da schermo intero"));
     else
         ph_shell_etichetta(f->pulsante, ph_t("Schermo intero"), ph_t("Schermo intero"));
+    /* Un menu aperto in una delle due sedi si chiude: il suo pulsante sta per sparire. */
+    ph_finestra_chiudi_menu(f->win);
     gtk_widget_set_visible(f->barra, !intero);
     gtk_widget_set_visible(f->striscia, intero);
     if (!intero)
         gtk_revealer_set_reveal_child(GTK_REVEALER(f->rivela), FALSE);
+}
+
+static void su_schermo_intero(GObject *o, GParamSpec *p, gpointer dati)
+{
+    (void)o;
+    (void)p;
+    Finestra *f = dati;
+    if (f->sh == NULL)
+        return;
+    aspetto_intero(f);
     host_aggiorna(f);
 }
 
@@ -130,13 +159,160 @@ static void su_entra(GtkEventControllerMotion *c, double x, double y, gpointer d
     (void)c;
     (void)x;
     (void)y;
-    gtk_revealer_set_reveal_child(GTK_REVEALER(((Finestra *)dati)->rivela), TRUE);
+    Finestra *f = dati;
+    if (f->rivela != NULL)
+        gtk_revealer_set_reveal_child(GTK_REVEALER(f->rivela), TRUE);
 }
 
 static void su_esce(GtkEventControllerMotion *c, gpointer dati)
 {
     (void)c;
-    gtk_revealer_set_reveal_child(GTK_REVEALER(((Finestra *)dati)->rivela), FALSE);
+    Finestra *f = dati;
+    /* Con il menu aperto il puntatore sta sul popover (altra superficie): la striscia
+     * resta com'e' e si richiude alla chiusura del menu. */
+    if (f->popover_striscia_aperto || f->rivela == NULL)
+        return;
+    gtk_revealer_set_reveal_child(GTK_REVEALER(f->rivela), FALSE);
+}
+
+/* ---- Menu dei telefoni ---------------------------------------------------------- */
+static void menu_voce_clic(GtkButton *b, gpointer dati)
+{
+    Finestra *f = dati;
+    GtkWidget *pop = gtk_widget_get_ancestor(GTK_WIDGET(b), GTK_TYPE_POPOVER);
+    gpointer v = g_object_get_data(G_OBJECT(b), "ph-ossatura-voce");
+    /* La scelta e' un clic: chi la riceve non fa nulla qui dentro (il riavvio parte da un
+     * giro successivo del ciclo principale). Il menu si chiude prima. */
+    if (pop != NULL)
+        gtk_popover_popdown(GTK_POPOVER(pop));
+    if (f->sh == NULL || !f->ha_menu)
+        return;
+    if (v == NULL)
+        f->menu.altro(f->menu.utente);
+    else
+        f->menu.scegli(f->menu.utente, GPOINTER_TO_SIZE(v) - 1);
+}
+
+static GtkWidget *menu_riga_nuova(const char *testo, bool segno)
+{
+    GtkWidget *b = gtk_button_new();
+    gtk_widget_add_css_class(b, "ph-riga");
+    GtkWidget *riga = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    GtkWidget *l = gtk_label_new(testo);
+    gtk_label_set_xalign(GTK_LABEL(l), 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 32);
+    gtk_widget_set_hexpand(l, TRUE);
+    gtk_box_append(GTK_BOX(riga), l);
+    if (segno) {
+        GtkWidget *c = gtk_label_new("\u2713");
+        gtk_widget_add_css_class(c, "ph-ossatura-menu-segno");
+        gtk_box_append(GTK_BOX(riga), c);
+    }
+    gtk_button_set_child(GTK_BUTTON(b), riga);
+    return b;
+}
+
+/* A ogni apertura l'elenco si rilegge e il contenuto si rifa'. */
+static void menu_riempi(Finestra *f, GtkWidget *pop)
+{
+    GtkWidget *box = gtk_popover_get_child(GTK_POPOVER(pop));
+    for (GtkWidget *c = gtk_widget_get_first_child(box); c != NULL; c = gtk_widget_get_first_child(box))
+        gtk_box_remove(GTK_BOX(box), c);
+    if (!f->ha_menu)
+        return;
+    PhMenuTelefoni *m = g_new0(PhMenuTelefoni, 1);
+    f->menu.elenca(f->menu.utente, m);
+    for (size_t i = 0; i < m->n; i++) {
+        GtkWidget *b = menu_riga_nuova(m->voci[i].etichetta, m->voci[i].attivo);
+        g_object_set_data(G_OBJECT(b), "ph-ossatura-voce", GSIZE_TO_POINTER(m->voci[i].indice + 1));
+        ph_shell_premuto(b, m->voci[i].attivo);
+        g_signal_connect(b, "clicked", G_CALLBACK(menu_voce_clic), f);
+        gtk_box_append(GTK_BOX(box), b);
+    }
+    if (m->n > 0) {
+        GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+        gtk_widget_add_css_class(sep, "ph-ossatura-menu-sep");
+        gtk_box_append(GTK_BOX(box), sep);
+    }
+    GtkWidget *altro = menu_riga_nuova(ph_t("Collega un altro telefono"), false);
+    gtk_widget_set_sensitive(altro, m->altro_attiva);
+    g_signal_connect(altro, "clicked", G_CALLBACK(menu_voce_clic), f);
+    gtk_box_append(GTK_BOX(box), altro);
+    g_free(m);
+}
+
+static void menu_su_mostra(GtkWidget *pop, gpointer dati)
+{
+    Finestra *f = dati;
+    if (g_object_get_data(G_OBJECT(pop), "ph-ossatura-striscia") != NULL)
+        f->popover_striscia_aperto = true;
+    menu_riempi(f, pop);
+}
+
+static void menu_su_chiuso(GtkPopover *pop, gpointer dati)
+{
+    Finestra *f = dati;
+    if (g_object_get_data(G_OBJECT(pop), "ph-ossatura-striscia") == NULL)
+        return;
+    f->popover_striscia_aperto = false;
+    /* Il puntatore e' uscito dalla striscia mentre il menu era aperto: ora si richiude. */
+    if (f->rivela != NULL && f->mov_striscia != NULL &&
+        !gtk_event_controller_motion_contains_pointer(GTK_EVENT_CONTROLLER_MOTION(f->mov_striscia)))
+        gtk_revealer_set_reveal_child(GTK_REVEALER(f->rivela), FALSE);
+}
+
+static GtkWidget *menu_pulsante_nuovo(Finestra *f, bool striscia)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), ph_shell_icona_nuova(&ICONA_MENU));
+    gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(mb), FALSE);
+    ph_shell_etichetta(mb, ph_t("Telefoni"), ph_t("Telefoni"));
+    if (striscia)
+        gtk_widget_add_css_class(mb, "ph-ossatura-wc");
+
+    GtkWidget *pop = gtk_popover_new();
+    gtk_widget_add_css_class(pop, "ph-ossatura-menu");
+    gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_add_css_class(box, "ph-vetro-scuro"); /* le variabili --ph-* valgono anche fuori dalla shell */
+    gtk_widget_add_css_class(box, "ph-menu");
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    if (striscia)
+        g_object_set_data(G_OBJECT(pop), "ph-ossatura-striscia", GINT_TO_POINTER(1));
+    g_signal_connect(pop, "show", G_CALLBACK(menu_su_mostra), f);
+    g_signal_connect(pop, "closed", G_CALLBACK(menu_su_chiuso), f);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    gtk_widget_set_visible(mb, f->ha_menu);
+    return mb;
+}
+
+void ph_finestra_imposta_menu(GtkWindow *win, const PhFinestraMenu *menu)
+{
+    Finestra *f = g_object_get_data(G_OBJECT(win), "ph-ossatura-finestra");
+    if (f == NULL)
+        return;
+    f->ha_menu = menu != NULL && menu->elenca != NULL && menu->scegli != NULL && menu->altro != NULL;
+    if (f->ha_menu)
+        f->menu = *menu;
+    else
+        memset(&f->menu, 0, sizeof f->menu);
+    gtk_widget_set_visible(f->menu_barra, f->ha_menu);
+    if (f->menu_striscia != NULL)
+        gtk_widget_set_visible(f->menu_striscia, f->ha_menu);
+}
+
+void ph_finestra_chiudi_menu(GtkWindow *win)
+{
+    Finestra *f = g_object_get_data(G_OBJECT(win), "ph-ossatura-finestra");
+    if (f == NULL)
+        return;
+    GtkWidget *mb[2] = {f->menu_barra, f->menu_striscia};
+    for (int i = 0; i < 2; i++) {
+        if (mb[i] != NULL)
+            gtk_menu_button_popdown(GTK_MENU_BUTTON(mb[i]));
+    }
+    f->popover_striscia_aperto = false;
 }
 
 static GtkWidget *striscia_nuova(Finestra *f)
@@ -152,10 +328,14 @@ static GtkWidget *striscia_nuova(Finestra *f)
     gtk_revealer_set_transition_duration(GTK_REVEALER(f->rivela), 100);
     gtk_box_append(GTK_BOX(s), f->rivela);
 
-    /* La riga da 36 px del mockup: nome a sinistra, pulsante a destra. */
+    /* La riga da 36 px del mockup: nome a sinistra, pulsante a destra. In testa il menu dei telefoni. */
     GtkWidget *riga = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_add_css_class(riga, "ph-ossatura-titolo-riga");
     gtk_revealer_set_child(GTK_REVEALER(f->rivela), riga);
+
+    f->menu_striscia = menu_pulsante_nuovo(f, true);
+    gtk_widget_set_valign(f->menu_striscia, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(riga), f->menu_striscia);
 
     GtkWidget *nome = gtk_label_new("YASDE");
     gtk_widget_add_css_class(nome, "ph-ossatura-titolo-nome");
@@ -174,6 +354,8 @@ static GtkWidget *striscia_nuova(Finestra *f)
     g_signal_connect(m, "enter", G_CALLBACK(su_entra), f);
     g_signal_connect(m, "leave", G_CALLBACK(su_esce), f);
     gtk_widget_add_controller(s, m);
+    f->mov_striscia = m; /* proprieta' del widget: muore con la striscia */
+    f->popover_striscia_aperto = false;
 
     gtk_widget_set_visible(s, FALSE);
     return s;
@@ -187,9 +369,22 @@ static void finestra_libera(gpointer p)
     g_free(f);
 }
 
+/* Mette la radice della shell nella finestra con velo, scheda di connessione e striscia
+ * (strati della radice: il velo sopra la striscia no, la striscia sta piu' in alto, 9500, e
+ * resta usabile per uscire). Alla nascita e dopo ogni riavvio. */
+static void shell_attacca(Finestra *f, PhShell *sh)
+{
+    f->sh = sh;
+    gtk_window_set_child(f->win, ph_shell_radice(sh));
+    ph_velo_installa(sh);
+    f->striscia = striscia_nuova(f);
+    ph_shell_strato_aggiungi(sh, PH_STRATO_TITOLO_HOST, f->striscia);
+}
+
 GtkWindow *ph_finestra_nuova(GtkApplication *app, PhShell *sh)
 {
     Finestra *f = g_new0(Finestra, 1);
+    f->intero_prova = -1;
     f->sh = sh;
     f->visibile = true;
 
@@ -208,15 +403,12 @@ GtkWindow *ph_finestra_nuova(GtkApplication *app, PhShell *sh)
     ph_shell_etichetta(f->pulsante, ph_t("Schermo intero"), ph_t("Schermo intero"));
     g_signal_connect(f->pulsante, "clicked", G_CALLBACK(su_pulsante), f);
     gtk_header_bar_pack_end(GTK_HEADER_BAR(f->barra), f->pulsante);
+    /* A sinistra il menu dei telefoni (nascosto finche' l'ossatura non gli da' le funzioni). */
+    f->menu_barra = menu_pulsante_nuovo(f, false);
+    gtk_header_bar_pack_start(GTK_HEADER_BAR(f->barra), f->menu_barra);
     gtk_window_set_titlebar(f->win, f->barra);
 
-    gtk_window_set_child(f->win, ph_shell_radice(sh));
-
-    /* Velo e striscia: strati della radice (il velo sopra la striscia no: la
-     * striscia sta piu' in alto, 9500, e resta usabile per uscire). */
-    ph_velo_installa(sh);
-    f->striscia = striscia_nuova(f);
-    ph_shell_strato_aggiungi(sh, PH_STRATO_TITOLO_HOST, f->striscia);
+    shell_attacca(f, sh);
 
     /* F11 in cattura sulla finestra: arriva prima di qualunque finestra interna. */
     GtkEventController *k = gtk_event_controller_key_new();
@@ -237,4 +429,37 @@ void ph_finestra_distacca(GtkWindow *win)
         return;
     superficie_scollega(f);
     f->sh = NULL;
+    /* Il menu si chiude e la striscia (che muore con la radice) non resta pendente. */
+    ph_finestra_chiudi_menu(win);
+    f->striscia = NULL;
+    f->rivela = NULL;
+    f->pulsante_striscia = NULL;
+    f->menu_striscia = NULL;
+    f->mov_striscia = NULL;
+    f->popover_striscia_aperto = false;
+}
+
+void ph_finestra_riattacca(GtkWindow *win, PhShell *sh)
+{
+    Finestra *f = g_object_get_data(G_OBJECT(win), "ph-ossatura-finestra");
+    if (f == NULL || sh == NULL)
+        return;
+    shell_attacca(f, sh);
+    /* La finestra e' rimasta com'era (schermo intero compreso): la shell nuova parte da qui. */
+    if (f->superficie == NULL && gtk_widget_get_realized(GTK_WIDGET(win)))
+        su_realize(GTK_WIDGET(win), f);
+    aspetto_intero(f);
+    host_aggiorna(f);
+}
+
+void ph_finestra_prova_intero(GtkWindow *win, bool intero)
+{
+    Finestra *f = g_object_get_data(G_OBJECT(win), "ph-ossatura-finestra");
+    if (f == NULL)
+        return;
+    f->intero_prova = intero ? 1 : 0;
+    if (f->sh != NULL) { /* come il segnale notify::fullscreened */
+        aspetto_intero(f);
+        host_aggiorna(f);
+    }
 }

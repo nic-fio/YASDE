@@ -317,7 +317,7 @@ def prova():
     adb("forward", "tcp:%d" % PORTA, "localabstract:yasde")
     c = Comandi()
     # SALUTO
-    t, b = c.chiedi(1, struct.pack(">H", 3))
+    t, b = c.chiedi(1, struct.pack(">H", 4))
     ver, api, w, h, dpi = struct.unpack(">5H", b[:10])
     controlla(t == 2 and ver == 3, "SALUTO", "api %d, %dx%d, %d dpi" % (api, w, h, dpi))
     # VIDEO_APRI
@@ -617,7 +617,7 @@ def prova():
     adb("push", CACHE + "/yasde.jar", JAR)
     p, righe = lancia()
     c = Comandi()
-    c.chiedi(1, struct.pack(">H", 3))
+    c.chiedi(1, struct.pack(">H", 4))
     t, b = apri_video(c, 5, 1280, 720, dpi, "com.sec.android.app.clockpackage")  # Impostazioni lascerebbe uno schermo nel gestore finestre
     time.sleep(1)
     n_prima = sh("dumpsys display | grep -c 'yasde-'").strip()

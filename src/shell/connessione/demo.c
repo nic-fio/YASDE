@@ -14,6 +14,9 @@
  *                     chiude la finestra mentre l'abbinamento e' in corso (prova
  *                     di chiusura: va sotto AddressSanitizer, nessun esito deve
  *                     arrivare dopo la distruzione).
+ * --altro: la scheda nel modo «collega un altro telefono» (telefono_nuovo vero,
+ *   titolo «Connect another phone», pulsante «Cancel»; con cerca-noto, cerca-nuovo
+ *   o non-abbinato). «Cancel» nasconde la schermata, come farebbe l'ossatura.
  * --verifica: prova con i widget veri (digitazione e incolla, doppio Invio,
  *   campo vuoto dopo ogni esito e dopo il nascondimento, ritorno a
  *   NON_ABBINATO); il codice d'uscita e' 0 solo se tutto torna. Si usa
@@ -44,6 +47,9 @@ struct Demo {
     bool collegato_in_sessione;
     const char *mostra; /* sequenza a tempo per le foto o la prova di chiusura */
     bool verifica;
+    bool altro;   /* --altro: modo «collega un altro telefono» */
+    guint id_modo; /* idle che rimette il modo (il telefono finto lo toglie a ogni pubblicazione) */
+    int n_annulla; /* quante volte e' stata chiamata la funzione di «Cancel» */
     int errori;
     /* verifica */
     guint id_tick;
@@ -69,7 +75,19 @@ static GtkWidget *trova(GtkWidget *w, const char *classe)
 static GtkWidget *w_codice(Demo *d) { return trova(d->schermata, "ph-connessione-codice"); }
 static GtkWidget *w_errore(Demo *d) { return trova(d->schermata, "ph-connessione-errore"); }
 static GtkWidget *w_abbina(Demo *d) { return trova(d->schermata, "ph-accento"); }
-static GtkWidget *w_cerca(Demo *d) { return trova(d->schermata, "ph-ghost"); }
+/* «Cerca di nuovo» e' il pulsante ph-ghost che non e' «Cancel» (modo «altro telefono»). */
+static GtkWidget *trova_cerca(GtkWidget *w)
+{
+    if (gtk_widget_has_css_class(w, "ph-ghost") && !gtk_widget_has_css_class(w, "ph-connessione-annulla"))
+        return w;
+    for (GtkWidget *f = gtk_widget_get_first_child(w); f != NULL; f = gtk_widget_get_next_sibling(f)) {
+        GtkWidget *r = trova_cerca(f);
+        if (r != NULL)
+            return r;
+    }
+    return NULL;
+}
+static GtkWidget *w_cerca(Demo *d) { return trova_cerca(d->schermata); }
 
 static void finestra_chiudi(Demo *d)
 {
@@ -327,6 +345,121 @@ static void c_avviata(Demo *d)
               "la radice a tutta area non e' una superficie di vetro");
 }
 
+/* ---- «Cancel» nel modo «altro telefono» (--verifica) ---------------------- */
+
+static void su_annulla_demo(void *u);
+static GtkWidget *w_annulla(Demo *d) { return trova(d->schermata, "ph-connessione-annulla"); }
+
+/* Pubblica lo stato attuale con il modo «altro telefono» acceso o spento. */
+static void modo_altro(Demo *d, bool acceso)
+{
+    d->altro = acceso;
+    PhSrvCollegamento c;
+    ph_srv_collegamento(d->servizi, &c);
+    c.telefono_nuovo = acceso;
+    ph_servizi_pubblica_collegamento(d->servizi, &c);
+}
+
+static bool annulla_cliccabile(Demo *d)
+{
+    GtkWidget *a = w_annulla(d);
+    return a != NULL && gtk_widget_get_visible(a) && gtk_widget_get_sensitive(a);
+}
+
+/* A. modo acceso con la funzione: «Cancel» c'e' e il titolo e' quello dell'altro telefono */
+static void a_modo(Demo *d)
+{
+    ph_connessione_imposta_annulla(d->schermata, su_annulla_demo, d);
+    modo_altro(d, true);
+}
+/* Le pubblicazioni arrivano dal ciclo principale: si aspetta, poi si controlla. */
+static bool p_annulla_cliccabile(Demo *d) { return annulla_cliccabile(d); }
+static void c_modo(Demo *d)
+{
+    controlla(d, w_codice(d) != NULL && gtk_widget_get_sensitive(w_codice(d)), "modo acceso: il campo resta attivo");
+}
+
+/* B. codice e indirizzo scritti, «Pair» con esito ritardato, «Cancel» due volte */
+static GtkWidget *g_indirizzo; /* il campo vive nell'albero solo a espansore aperto: lo si tiene */
+static void a_cancel(Demo *d)
+{
+    GtkWidget *c = w_codice(d);
+    gtk_expander_set_expanded(GTK_EXPANDER(trova(d->schermata, "ph-connessione-espansore")), TRUE);
+    g_indirizzo = trova(d->schermata, "ph-connessione-indirizzo");
+    scrivi(c, "999999");
+    gtk_editable_set_text(GTK_EDITABLE(g_indirizzo), "192.0.2.20:5555");
+    g_signal_emit_by_name(c, "activate"); /* ph_srv_abbina parte, l'esito arriva dopo ~600 ms */
+    controlla(d, ph_srv_abbinamento_in_corso(d->servizi), "«Pair» e' partito");
+    scrivi(c, "123456"); /* il codice non deve restare nel campo dopo «Cancel» */
+    gtk_editable_set_text(GTK_EDITABLE(g_indirizzo), "192.0.2.20:5555");
+    d->n_annulla = 0;
+    g_signal_emit_by_name(w_annulla(d), "clicked");
+    controlla(d, d->n_annulla == 1, "«Cancel»: la funzione e' chiamata una volta");
+    g_signal_emit_by_name(w_annulla(d), "clicked"); /* secondo clic: niente */
+    controlla(d, d->n_annulla == 1, "secondo «Cancel»: la funzione non viene richiamata");
+    controlla(d, strcmp(testo_di(w_codice(d)), "") == 0, "«Cancel»: campo del codice vuoto");
+    controlla(d, strcmp(testo_di(g_indirizzo), "") == 0, "«Cancel»: campo dell'indirizzo vuoto");
+    controlla(d, !gtk_widget_get_sensitive(w_codice(d)) && !gtk_widget_get_sensitive(w_abbina(d)),
+              "«Cancel»: comandi spenti");
+    controlla(d, !gtk_widget_get_sensitive(w_annulla(d)), "«Cancel» disattivato dopo il clic");
+}
+static bool p_servizio_libero(Demo *d) { return !ph_srv_abbinamento_in_corso(d->servizi); }
+static void c_cancel(Demo *d)
+{
+    /* L'esito della richiesta annullata non deve arrivare: nessuna frase d'errore,
+     * comandi sempre spenti (la fase non e' tornata a «errore»/«riposo attivo»). */
+    controlla(d, !gtk_widget_get_visible(w_errore(d)), "dopo «Cancel» l'esito non arriva: nessun errore");
+    controlla(d, d->n_annulla == 1, "dopo l'esito la funzione e' stata chiamata una sola volta");
+}
+
+/* C. uscita dal modo: i comandi tornano attivi (niente vicolo cieco) */
+static void a_uscita(Demo *d) { modo_altro(d, false); }
+static void c_uscita(Demo *d)
+{
+    controlla(d, gtk_widget_get_sensitive(w_codice(d)), "fuori dal modo: il campo torna attivo");
+}
+static bool p_uscita(Demo *d)
+{
+    return gtk_widget_get_sensitive(w_codice(d)) && !ph_srv_abbinamento_in_corso(d->servizi) &&
+           (w_annulla(d) == NULL || !gtk_widget_get_visible(w_annulla(d)));
+}
+
+/* D0. di nuovo nel modo */
+static void a_modo2(Demo *d) { modo_altro(d, true); }
+
+/* D. di nuovo nel modo, «Cancel», poi imposta_annulla di nuovo: «Cancel» e comandi tornano */
+static void a_reimposta(Demo *d)
+{
+    g_signal_emit_by_name(w_annulla(d), "clicked");
+    controlla(d, d->n_annulla == 2, "secondo giro: la funzione e' richiamata una volta");
+    controlla(d, !annulla_cliccabile(d) && !gtk_widget_get_sensitive(w_codice(d)), "dopo «Cancel»: tutto spento");
+    ph_connessione_imposta_annulla(d->schermata, su_annulla_demo, d);
+    controlla(d, annulla_cliccabile(d), "imposta_annulla: «Cancel» di nuovo cliccabile");
+    controlla(d, gtk_widget_get_sensitive(w_codice(d)), "imposta_annulla: comandi di nuovo attivi");
+}
+
+/* E. «Cancel», poi nascosta e rimostrata: tutto torna */
+static void a_rimostra_annulla(Demo *d)
+{
+    g_signal_emit_by_name(w_annulla(d), "clicked");
+    controlla(d, d->n_annulla == 3, "terzo giro: la funzione e' richiamata una volta");
+    gtk_widget_set_visible(d->schermata, FALSE);
+    gtk_widget_set_visible(d->schermata, TRUE);
+    controlla(d, annulla_cliccabile(d), "rimostrata: «Cancel» di nuovo cliccabile");
+    controlla(d, gtk_widget_get_sensitive(w_codice(d)), "rimostrata: comandi di nuovo attivi");
+}
+
+/* F. fine del giro: si torna al demo normale (modo spento, nessuna funzione) */
+static void a_modo_spento(Demo *d)
+{
+    ph_connessione_imposta_annulla(d->schermata, NULL, NULL);
+    modo_altro(d, false);
+}
+static bool p_spento(Demo *d)
+{
+    return w_annulla(d) == NULL || !gtk_widget_get_visible(w_annulla(d));
+}
+
 static const Passo PASSI[] = {
     {"avvio: schermata del codice", a_niente, p_avviata, c_avviata},
     {"digitazione e incolla", a_digita, NULL, NULL},
@@ -334,6 +467,13 @@ static const Passo PASSI[] = {
     {"codice 000000", a_zeri, esito_arrivato, c_zeri},
     {"nascondimento", a_nascondi, NULL, NULL},
     {"rimostrata durante il tentativo", a_rimostra, p_rimostra, c_rimostra},
+    {"modo altro telefono", a_modo, p_annulla_cliccabile, c_modo},
+    {"Cancel durante l'abbinamento", a_cancel, p_servizio_libero, c_cancel},
+    {"uscita dal modo", a_uscita, p_uscita, c_uscita},
+    {"di nuovo nel modo", a_modo2, p_annulla_cliccabile, NULL},
+    {"imposta_annulla dopo Cancel", a_reimposta, NULL, NULL},
+    {"Cancel e rimostra", a_rimostra_annulla, NULL, NULL},
+    {"modo spento", a_modo_spento, p_spento, NULL},
     {"codice giusto", a_giusto, p_sparita, NULL},
     {"ritorno a NON_ABBINATO", a_ritorno, p_riappare, c_riappare},
     {"fine", a_fine, NULL, NULL},
@@ -373,6 +513,19 @@ static gboolean tick(gpointer p)
 
 /* ---- Collegamento con la schermata ---------------------------------------- */
 
+static gboolean rimetti_modo(gpointer p)
+{
+    Demo *d = p;
+    d->id_modo = 0;
+    PhSrvCollegamento c;
+    ph_srv_collegamento(d->servizi, &c);
+    if (d->altro && !c.telefono_nuovo && c.stato != PH_SRV_COLLEGATO && c.stato != PH_SRV_BLOCCATO) {
+        c.telefono_nuovo = true;
+        ph_servizi_pubblica_collegamento(d->servizi, &c);
+    }
+    return G_SOURCE_REMOVE;
+}
+
 static void aggiorna(PhServizi *s, PhSrvEvento ev, const char *arg, void *u)
 {
     (void)ev;
@@ -380,6 +533,14 @@ static void aggiorna(PhServizi *s, PhSrvEvento ev, const char *arg, void *u)
     Demo *d = u;
     PhSrvCollegamento c;
     ph_srv_collegamento(s, &c);
+    /* Il telefono finto ripubblica senza il modo: lo si rimette (una volta: al
+     * secondo giro il flag c'e' gia' e non si ripubblica). */
+    if (d->altro && !c.telefono_nuovo && c.stato != PH_SRV_COLLEGATO && c.stato != PH_SRV_BLOCCATO) {
+        /* Non si ripubblica dentro chi ascolta (rientro): lo fa un idle. */
+        if (d->id_modo == 0)
+            d->id_modo = g_idle_add(rimetti_modo, d);
+        return;
+    }
     if (c.stato == PH_SRV_COLLEGATO || c.stato == PH_SRV_BLOCCATO)
         d->collegato_in_sessione = true;
     gtk_widget_set_visible(d->schermata, ph_shell_connessione_da_mostrare(c.stato, d->collegato_in_sessione));
@@ -394,6 +555,9 @@ static void su_distruggi(GtkWidget *w, gpointer u)
     if (d->id_ascolto != 0)
         ph_srv_smetti(d->servizi, d->id_ascolto);
     d->id_ascolto = 0;
+    if (d->id_modo != 0)
+        g_source_remove(d->id_modo);
+    d->id_modo = 0;
     if (d->id_tick != 0)
         g_source_remove(d->id_tick);
     d->id_tick = 0;
@@ -409,6 +573,17 @@ static gboolean su_chiusura(GtkWindow *w, gpointer u)
     return TRUE;
 }
 
+/* «Cancel» del demo: nasconde la schermata (l'ossatura la toglierebbe). */
+static void su_annulla_demo(void *u)
+{
+    Demo *d = u;
+    d->n_annulla++;
+    if (d->verifica)
+        return; /* la verifica guarda la scheda senza nasconderla */
+    gtk_widget_set_visible(d->schermata, FALSE);
+    fprintf(stderr, "demo: Cancel premuto\n");
+}
+
 static void installa(PhShell *sh, PhFinto *f, void *u)
 {
     (void)f;
@@ -418,6 +593,8 @@ static void installa(PhShell *sh, PhFinto *f, void *u)
     GtkRoot *radice_finestra = gtk_widget_get_root(ph_shell_radice(sh));
     if (radice_finestra != NULL)
         g_signal_connect(radice_finestra, "close-request", G_CALLBACK(su_chiusura), d);
+    if (d->altro)
+        ph_connessione_imposta_annulla(d->schermata, su_annulla_demo, d);
     ph_shell_strato_aggiungi(sh, PH_STRATO_VELO, d->schermata);
     g_signal_connect(d->schermata, "destroy", G_CALLBACK(su_distruggi), d);
     d->id_ascolto = ph_srv_ascolta(d->servizi, PH_SRV_EV_COLLEGAMENTO, aggiorna, d);
@@ -444,6 +621,10 @@ int main(int argc, char **argv)
             ha_stato = true;
         if (strcmp(argv[i], "--mostra") == 0 && i + 1 < argc) {
             d.mostra = argv[++i];
+            continue;
+        }
+        if (strcmp(argv[i], "--altro") == 0) {
+            d.altro = true;
             continue;
         }
         if (strcmp(argv[i], "--verifica") == 0) {

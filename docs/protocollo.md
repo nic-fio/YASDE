@@ -1,4 +1,4 @@
-# Protocollo PC ↔ componente sul telefono (versione 3)
+# Protocollo PC ↔ componente sul telefono (versione 4)
 
 Contratto tra `src/componente/` (C, PC) e `telefono/` (Java). Chi lo trova sbagliato o incompleto **non lo cambia da solo**: lo segnala a chi coordina.
 
@@ -42,7 +42,7 @@ Sul canale `comandi` il PC manda **una richiesta alla volta** e aspetta la rispo
 
 | Tipo | Nome | Verso | Corpo |
 |---|---|---|---|
-| 0x01 | SALUTO | PC→T | `u16` versione del protocollo (3) |
+| 0x01 | SALUTO | PC→T | `u16` versione del protocollo (4) |
 | 0x02 | OK | T→PC | dipende dalla richiesta (vuoto se non detto) |
 | 0x03 | ERRORE | T→PC | `stringa` frase in italiano. Tipo sconosciuto: `tipo sconosciuto` |
 | 0x04 | CHIUDI | PC→T | vuoto: il servizio ripristina tutto e termina (risponde OK prima) |
@@ -112,14 +112,28 @@ Ogni evento porta l'id della sessione video e **le misure su cui il PC ha calcol
 
 | Tipo | Nome | Corpo |
 |---|---|---|
-| 0x50 | TOCCO | `u32` id, `u16` larghezza, `u16` altezza, `u8` azione (0 giù, 1 muovi, 2 su, 3 annulla), `u16` x, `u16` y, `u8` pulsanti (bit 0 sinistro, 1 destro, 2 centrale) |
-| 0x51 | ROTELLA | `u32` id, `u16` larghezza, `u16` altezza, `u16` x, `u16` y, `i16` orizzontale, `i16` verticale (in 120esimi di scatto) |
-| 0x52 | TASTO | `u32` id, `u8` azione (0 giù, 1 su), `u32` codice tasto Android (`KeyEvent.KEYCODE_*`), `u32` stato dei modificatori (`KeyEvent.META_*`) |
+| 0x50 | TOCCO | `u32` id, `u16` larghezza, `u16` altezza, `u8` azione (0 giù, 1 muovi, 2 su, 3 annulla), `u16` x, `u16` y, `u8` pulsanti (bit 0 sinistro, 1 destro, 2 centrale, bit 7 «il gesto viene da un mouse»), `u32` modificatori (`KeyEvent.META_*`) |
+| 0x51 | ROTELLA | `u32` id, `u16` larghezza, `u16` altezza, `u16` x, `u16` y, `i16` orizzontale, `i16` verticale (in 120esimi di scatto), `u32` modificatori (`KeyEvent.META_*`) |
+| 0x52 | TASTO | `u32` id, `u8` azione (0 giù, 1 su), `u32` codice tasto Android (`KeyEvent.KEYCODE_*`), `u32` stato dei modificatori (`KeyEvent.META_*`), `u32` posizione fisica del tasto (codice Linux `KEY_*`, quello che Android chiama scancode; 0 = non nota) |
 | 0x53 | TESTO | `u32` id, `stringa` testo da inserire |
 | 0x54 | INDIETRO | `u32` id: tasto Indietro (giù e su) |
 | 0x55 | PIZZICO | `u32` id, `u16` larghezza, `u16` altezza, `u8` fase (0 inizio, 1 continua, 2 fine, 3 annulla), `u16` x, `u16` y (centro del gesto, nella misura del video), `i16` passo (in 120esimi di scatto: positivo = ingrandisci, −1200…1200) |
+| 0x56 | PUNTATORE | `u32` id, `u16` larghezza, `u16` altezza, `u8` azione (0 muove, 1 esce), `u16` x, `u16` y, `u32` modificatori (`KeyEvent.META_*`) |
 
-Il mouse è un dito (specifica 4.10): TOCCO con sorgente touchscreen; la rotella è `ACTION_SCROLL`. Ogni evento iniettato porta l'id dello schermo virtuale della sessione.
+Ogni evento iniettato porta l'id dello schermo virtuale della sessione. La rotella è `ACTION_SCROLL` con sorgente mouse.
+
+**Mouse e dito** (versione 4, decisione del committente del 29 nov 2026: nelle finestre delle app il mouse è un mouse vero; sostituisce «mouse = un dito» della specifica 4.10):
+- **TOCCO con il bit 7 dei pulsanti** (il PC lo mette quando il gesto nasce da un mouse o da un touchpad): tutto il gesto è di un mouse (`SOURCE_MOUSE`, `TOOL_TYPE_MOUSE`) con il pulsante indicato dai bit 0–2 (sinistro = `BUTTON_PRIMARY`; se ce n'è più d'uno vince il destro, poi il centrale, poi il sinistro). Sequenza: `ACTION_DOWN` con il pulsante, `ACTION_BUTTON_PRESS`, `ACTION_MOVE`…, `ACTION_BUTTON_RELEASE`, `ACTION_UP`; in annullamento solo `ACTION_CANCEL`. I pulsanti contano solo alla pressione: il gesto resta di quel tipo fino al rilascio.
+- **TOCCO senza il bit 7** (dito sul touchscreen del PC): sinistro = un dito (`SOURCE_TOUCHSCREEN`, `TOOL_TYPE_FINGER`); destro e centrale = mouse, come sopra.
+- **PUNTATORE**: il mouse si muove sul contenuto senza pulsanti premuti. `muove` → `ACTION_HOVER_ENTER` la prima volta su quella sessione, poi `ACTION_HOVER_MOVE`; `esce` → `ACTION_HOVER_EXIT` (il puntatore ha lasciato il contenuto della finestra). Regole: misura diversa da quella attuale, x ≥ larghezza o y ≥ altezza → scartato; in pausa o con i gesti bloccati → scartato; con un TOCCO o un PIZZICO aperto (di qualunque sessione) → scartato. Questi scarti valgono per `muove`: un `esce` non si scarta mai (chiude il passaggio della sua sessione se è aperto, altrimenti non fa nulla; l'`ACTION_HOVER_EXIT` parte dall'ultimo punto noto del passaggio). Gli eventi di passaggio hanno pressione 0, come quelli di un mouse vero. Il passaggio si chiude SEMPRE con `ACTION_HOVER_EXIT`: prima di ogni `ACTION_DOWN` di un TOCCO e di ogni inizio di PIZZICO, quando il PUNTATORE arriva da un'altra sessione (esce dalla vecchia, entra nella nuova), alla chiusura della sessione, alla pausa, al cambio di misura e alla fine del canale. Un `esce` senza passaggio aperto non fa nulla. Il PC può scartare i `muove` in eccesso quando la coda è piena (conta solo l'ultimo); un `esce` non si scarta mai per la coda piena. Il PC non manda nulla, nemmeno l'`esce`, a una sessione in pausa o con una misura diversa da quella attuale: in quei casi il telefono ha già chiuso il passaggio da solo.
+- **Modificatori** (TOCCO, ROTELLA, PUNTATORE): lo stato di Maiusc, Ctrl e Alt al momento dell'evento, messo nel `metaState` del `MotionEvent` (Maiusc + clic, Ctrl + clic, Ctrl + rotella nelle app).
+- **Campi in coda mancanti** (solo per robustezza: il telefono rifiuta comunque un SALUTO con una versione diversa dalla sua, quindi un PC che parla la versione 4 li manda sempre): un TOCCO senza pulsanti vale sinistro senza bit 7; modificatori mancanti = 0; posizione fisica mancante = 0. Il telefono li legge solo se ci sono.
+
+**Tasti** (versione 4, decisione del committente del 29 nov 2026: «i tasti restino come un PC»):
+- TASTO porta la **posizione fisica** del tasto: va nello scancode del `KeyEvent`. Se è 0 il telefono la ricava dal codice Android con una tabella fissa (tastiera US: lettere, cifre, Invio, Backspace, Tab, Esc, spazio, frecce, Ins/Canc/Inizio/Fine/Pag, F1–F12, punteggiatura, Maiusc/Ctrl/Alt, tastierino 0–9, Indietro = `KEY_BACK`); codice non in tabella → resta 0. La stessa tabella vale per i tasti generati da TESTO e da INDIETRO.
+- **Maiusc, Ctrl e Alt sono tasti**: il PC manda TASTO giù e su anche per loro (`KEYCODE_SHIFT_LEFT/RIGHT`, `KEYCODE_CTRL_LEFT/RIGHT`, `KEYCODE_ALT_LEFT/RIGHT`), oltre allo stato dei modificatori su ogni altro evento.
+- **Lettere e cifre come tasti**: quando il carattere è quello che una tastiera US darebbe in quella posizione, il PC manda TASTO giù alla pressione e TASTO su al rilascio (un tasto tenuto premuto resta premuto; le ripetizioni sono altri TASTO giù). Negli altri casi (altre tastiere, caratteri composti, metodi di input) resta TESTO: tasto giù e su immediati.
+- Ogni TASTO giù ha il suo TASTO su: alla perdita del fuoco, alla pausa e alla chiusura della finestra il PC rilascia ciò che è premuto, modificatori compresi.
 
 **PIZZICO** (decisione del committente del 23 nov: Ctrl + rotella = zoom): il PC manda il gesto come PASSI e il TELEFONO genera due dita (`MotionEvent` con due puntatori, sorgente touchscreen, sullo schermo virtuale della sessione: `ACTION_DOWN`, `ACTION_POINTER_DOWN`, `ACTION_MOVE`, `ACTION_POINTER_UP`, `ACTION_UP`; `ACTION_CANCEL` per annulla). Regole:
 - **Geometria**: le due dita stanno su una retta orizzontale per il centro (x, y), simmetriche. Distanza iniziale = 25% del lato minore dello schermo virtuale; ogni 120 di passo la moltiplica per 1,25 (−120 la divide), sommando i passi del gesto; la distanza resta tra il 5% e il 90% del lato minore. Le coordinate del PC (nella misura del video) si scalano su quelle dello schermo virtuale come per TOCCO. Se una delle dita uscirebbe dallo schermo, il centro si sposta verso l'interno quanto basta (le dita restano sempre dentro [0, larghezza−1] × [0, altezza−1]); il gesto continua da lì con lo stesso spostamento.

@@ -41,6 +41,8 @@ typedef struct {
     atomic_bool abb_rifiuta;                /* il collegamento rifiuta la richiesta */
     atomic_int tocchi_annulla;   /* ph_input_tocco con azione ANNULLA */
     atomic_int tocchi;           /* ph_input_tocco chiamate */
+    atomic_uint tocco_pul, tocco_meta, rotella_meta, tasto_scancode, pt_meta; /* ultimi campi nuovi (versione 4) */
+    atomic_int pt_muove, pt_esce; /* ph_input_puntatore: MUOVE ed ESCE */
     atomic_int pulisci;          /* ph_inst_pulisci */
     atomic_int pan_on, pan_off;  /* PANNELLO_IMPOSTA 1 e 0 */
     atomic_bool pan_stato_acceso, pan_stato_in_mano; /* cio' che risponde PANNELLO_STATO (default: spento, non in mano) */
@@ -88,6 +90,12 @@ typedef struct {
     atomic_int media_cmd_n, media_cmd_ultimo;
     atomic_bool media_cmd_rifiuta;
     int adb, comp, dati;         /* oggetti finti: solo gli indirizzi */
+    /* Menu dei telefoni (2.4): ph_col_chiudi come allo scadere dell'attesa dei prestiti. */
+    atomic_bool chiudi_senza_attesa; /* ph_col_chiudi non aspetta i prestiti e torna 1 */
+    atomic_int chiudi_esito;         /* ultimo valore tornato da ph_col_chiudi */
+    atomic_int restituiti;           /* ph_col_restituisci chiamate */
+    atomic_bool cerca_annulla_gate;  /* ph_dati_cerca_annulla aspetta il cancello (con scadenza di 10 s) */
+    atomic_bool cerca_annulla_dentro; /* una ph_dati_cerca_annulla e' ferma al cancello */
 } FintiSotto;
 
 extern FintiSotto finti;
@@ -99,6 +107,10 @@ void finti_apri_cancello(void);
 bool finti_pannello_evento(bool acceso, int motivo);
 /* Apre il cancello di ph_video_pagina (con scadenza di 10 s: nessuna attesa senza limite). */
 void finti_apri_cancello_pagina(void);
+/* Apre il cancello di ph_dati_cerca_annulla (annullamenti di ricerca fermi). */
+void finti_apri_cancello_annulla(void);
+/* Il cancello ferma SOLO gli annullamenti fatti dai thread che hanno chiamato questa funzione. */
+void finti_annulla_blocca_questo_thread(void);
 /* Apre il cancello dell'input (canale dell'input "fermo" finche' resta chiuso). */
 void finti_apri_cancello_input(void);
 

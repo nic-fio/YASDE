@@ -6,7 +6,7 @@ def v(titolo):
 
 
 EN = [
-    ("AppImage", "The single-file package of YASDE (" + c("YASDE-2.3-x86_64.AppImage") + ") with the program, the phone component and the libraries." + v("The AppImage")),
+    ("AppImage", "The single-file package of YASDE (" + c("YASDE-2.4-x86_64.AppImage") + ") with the program, the phone component and the libraries." + v("The AppImage")),
     ("AppRun", "The AppImage's launcher script: sets libraries, schemas and image loaders, then starts the program." + v("The AppImage")),
     ("Automatic density", "The rule that gives every app window a stream equal to its physical pixels and a density of 160 times the shell scale." + v("The density rule")),
     ("Backend", "A realization of the services: the real one in the skeleton, or the fake one." + v("The services and their backends")),
@@ -22,12 +22,14 @@ EN = [
 
     ("Fake backend", "A simulated phone in memory used by demos and tests." + v("The fake backend")),
     ("Guardian", "The phone-side shell process that restores the phone's settings if the service dies (chapter 6)."),
+    ("Hover", "A mouse that moves over the content of an app window with no button pressed; it reaches the app as " + c("ACTION_HOVER_*") + " events, from the message " + c("PUNTATORE") + ", and does not count as input for the rule of the phone in hand." + v("Input injection")),
     ("Host window", "The one real GTK window of the program, which contains the whole shell." + v("The skeleton")),
     ("Inner window", "The window of a phone app drawn inside the host window." + v("The window rules")),
     ("Layer", "One level of the shell's stack: desktop, windows, bar, panels, toasts, drop, veil, host title." + v("Layers, popups and piece handlers")),
     ("Modifier (DMA-BUF)", "A 64-bit code that tells how the planes of a DMA-BUF are laid out in memory (tiling, compression); it travels with the fourcc and the file descriptors from " + c("ph_esporta") + " to GTK." + v("Hardware acceleration end to end")),
 
     ("Mirror", "The inner window that shows the phone's real screen." + v("The mirror window")),
+    ("Physical key position (scancode)", "The Linux key code (" + c("KEY_*") + ") of the physical key; the PC sends it with every key message and the phone puts it in the key event, as a real keyboard does." + v("Input injection")),
     ("Pairing", "Authorizing the PC on the phone with the six-digit code (chapter 5)."),
     ("Offload (scan-out)", "Handing a DMA-BUF texture straight to the display hardware instead of drawing it with the renderer, requested with " + c("GtkGraphicsOffload") + "; GTK decides, and it was not seen active on the one machine tried (an Intel GPU, GTK 4.18.6)." + v("Requirements and limits of hardware acceleration")),
 
@@ -38,6 +40,7 @@ EN = [
     ("VA-API", "The Linux interface (libva) to the video decoding hardware of a GPU; the first choice of the decoding order, and the only one that gives the frame to the shell without copies." + v("How the decoding path is chosen and when it falls back")),
     ("Vulkan Video", "The Vulkan extension " + c("VK_KHR_video_decode_h264") + " for decoding on the GPU; the second choice, used only if offered as shipped, and it copies every frame to memory." + v("How the decoding path is chosen and when it falls back")),
 
+    ("Switch of phone", "Passing from one paired phone to another in the same window: the state is closed as at exit (the first phone is restored) and the shell restarts towards the other phone." + v("The phone menu and the switch of phone")),
     ("Snapshot", "The last state received for something (connection, apps, notifications…), replaced only on the GTK thread." + v("The services and their backends")),
     ("Surface", "The widget that shows one video stream." + v("The video surface")),
     ("Veil", "The full-area cover for the lock and the lost connection." + v("The skeleton")),
@@ -52,6 +55,7 @@ IT = [
     ("cattura", "Capture: screenshot and recording (" + c("src/video/cattura.h") + ")."),
     ("collegamento", "Connection: the state machine that keeps the relationship with one phone (" + c("src/collegamento/") + ")."),
     ("componente", "The component on the phone, and its PC side (" + c("src/componente/") + ")."),
+    ("cambio", "Switch (of phone): " + c("src/shell/ossatura/cambio.c") + "."),
     ("coda", "Queue (transfers; audio)."),
     ("consegna", "Delivery: " + c("ph_shell_consegna") + "."),
     ("custode", "Guardian: the phone-side restore process (" + c("Custode") + ")."),
@@ -66,13 +70,18 @@ IT = [
     ("ossatura", "Skeleton: the main window and program piece (" + c("src/shell/ossatura/") + ")."),
     ("pannello", "Panel: the phone's physical screen panel (" + c("telefono/pannello/") + ")."),
     ("pezzo", "Piece: the unit of work, and the build option " + c("pezzo") + "."),
+    ("puntatore", "Pointer: the message " + c("PUNTATORE") + " (the mouse moving or leaving, with no button)."),
     ("prova, prove", "Test, tests (" + c("prova_*.c") + ", " + c("strumenti/prova.sh") + ")."),
     ("ricezione", "Receive: phone to PC file transfer."),
+    ("rotella", "Wheel: the mouse wheel message " + c("ROTELLA") + "."),
     ("scoperta", "Discovery: finding phones with mDNS (" + c("src/scoperta/") + ")."),
+    ("seriale_voluto, telefono_nuovo", "Wanted serial number; new phone: the two options of the connection for choosing the phone (chapter 5)."),
     ("servizi", "Services: the shell's only door (" + c("src/shell/servizi.h") + ")."),
     ("sfondo", "Wallpaper."),
     ("sveglia", "Alarm clock."),
     ("superficie", "Surface (the video surface)."),
+    ("tasto, tasti", "Key, keys: the message " + c("TASTO") + " and " + c("TastiLinux") + "."),
+    ("tocco", "Touch: the message " + c("TOCCO") + ", a finger or a mouse gesture."),
     ("tutto", "All: the value of the build option " + c("pezzo") + " that builds every approved piece."),
     ("veloce", "Fast: the optimized whole build, without checks, for measurements."),
     ("velo", "Veil."),

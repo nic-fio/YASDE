@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "cambio.h"
 #include "config/lingua.h"
 #include "logica.h"
 #include "ossatura.h"
@@ -49,13 +50,9 @@ typedef struct {
     GtkApplication *app;
     PhCfgPreferenze pref;
     bool pref_salvabile;
-    PhServizi *servizi;
-    PhShell *sh;
-    GtkWindow *win;
-    bool chiuso;
+    PhCambio *cambio; /* servizi, shell, finestra e cambio di telefono (cambio.c) */
     int uscita;
 } Ossatura;
-
 
 static void svuota_coda_chiusura(void)
 {
@@ -81,45 +78,58 @@ void ph_ossatura_chiudi(GtkWindow *win, PhShell *sh, PhOssaturaLiberaServizi lib
     }
 }
 
-static void libera_servizi_app(void *utente);
+/* ---- Le operazioni del cambio sui servizi veri ------------------------------------- */
+static PhServizi *op_crea(void *utente, const PhCfgPreferenze *pref, const char *seriale, bool nuovo,
+                          PhErrore *e)
+{
+    Ossatura *o = utente;
+    return ph_ossatura_servizi_veri_per(pref, o->pref_salvabile, seriale, nuovo, e);
+}
+
+static void op_libera(void *utente, PhServizi *s)
+{
+    (void)utente;
+    ph_servizi_libera(s);
+}
+
+static bool op_attivo(void *utente, PhServizi *s, char *out, size_t cap)
+{
+    (void)utente;
+    return ph_ossatura_servizi_telefono(s, out, cap);
+}
+
+static void op_installa(void *utente, PhShell *sh)
+{
+    (void)utente;
+    ph_ossatura_installa_pezzi(sh);
+    ph_appunti_installa(sh);
+}
+
+/* Dopo un cambio fallito non si riesce piu' a creare nessun servizio: chiusura ordinata. */
+static void op_esci(void *utente)
+{
+    Ossatura *o = utente;
+    o->uscita = 1;
+    g_application_quit(G_APPLICATION(o->app));
+}
 
 /* Chiusura ordinata (una volta sola): la finestra si distrugge (i pezzi
  * agganciano la pulizia alla distruzione della radice e smettono di ascoltare
  * i servizi), POI si libera PhShell (i flussi si chiudono), POI i servizi (il
  * collegamento chiude e il telefono torna com'era grazie ai guardiani). Qui il
- * thread GTK puo' aspettare qualche secondo: la finestra non c'e' piu'. */
+ * thread GTK puo' aspettare qualche secondo: la finestra non c'e' piu'. Se
+ * arriva durante un cambio di telefono parte appena il cambio e' finito. */
 static void chiudi_tutto(Ossatura *o)
 {
-    if (o->chiuso)
-        return;
-    o->chiuso = true;
-    GtkWindow *win = o->win; /* il puntatore debole lo azzera alla distruzione */
-    PhShell *sh = o->sh;
-    o->sh = NULL;
-    ph_ossatura_chiudi(win, sh, libera_servizi_app, o);
-}
-
-static void libera_servizi_app(void *utente)
-{
-    Ossatura *o = utente;
-    if (o->servizi != NULL) {
-        ph_servizi_libera(o->servizi);
-        o->servizi = NULL;
-    }
-}
-
-static gboolean su_chiusura_finestra(GtkWindow *w, gpointer dati)
-{
-    (void)w;
-    chiudi_tutto(dati);
-    return TRUE; /* la finestra l'ha gia' distrutta chiudi_tutto */
+    if (o->cambio != NULL)
+        ph_cambio_chiudi(o->cambio);
 }
 
 /* SIGTERM e SIGINT: passano da g_application_quit, quindi da chiudi_tutto, e il
  * telefono torna com'era subito (i guardiani restano la rete di sicurezza). */
 static gboolean su_segnale(gpointer app)
 {
-    fprintf(stderr, "YASDE 2.3: segnale di chiusura ricevuto\n");
+    fprintf(stderr, "YASDE 2.4: segnale di chiusura ricevuto\n");
     g_application_quit(G_APPLICATION(app));
     return G_SOURCE_REMOVE;
 }
@@ -134,9 +144,9 @@ static void su_avvio(GApplication *a, gpointer dati)
     (void)ph_cfg_pulisci_temporanei(3600, NULL);
     int r = ph_cfg_pulisci_sfondi(NULL);
     if (r == -2)
-        fprintf(stderr, "YASDE 2.3: un profilo illeggibile: nessuna immagine di sfondo tolta\n");
+        fprintf(stderr, "YASDE 2.4: un profilo illeggibile: nessuna immagine di sfondo tolta\n");
     else if (r < 0)
-        fprintf(stderr, "YASDE 2.3: pulizia delle immagini di sfondo non riuscita\n");
+        fprintf(stderr, "YASDE 2.4: pulizia delle immagini di sfondo non riuscita\n");
 }
 
 static void su_attiva(GApplication *a, gpointer dati)
@@ -145,28 +155,31 @@ static void su_attiva(GApplication *a, gpointer dati)
     Ossatura *o = dati;
     /* Secondo avvio: la finestra esiste, si porta in primo piano (e nessuna
      * seconda connessione). */
-    if (o->win != NULL) {
-        gtk_window_present(o->win);
+    if (o->cambio != NULL) {
+        GtkWindow *w = ph_cambio_finestra(o->cambio);
+        if (w != NULL)
+            gtk_window_present(w);
         return;
     }
+    PhCambioOps ops = {.servizi_crea = op_crea,
+                       .servizi_libera = op_libera,
+                       .telefono_attivo = op_attivo,
+                       .installa = op_installa,
+                       .elenco = NULL,
+                       .esci = op_esci,
+                       .utente = o};
+    o->cambio = ph_cambio_nuovo(o->app, &o->pref, &ops);
     PhErrore e = {{0}};
-    o->servizi = ph_ossatura_servizi_veri(&o->pref, o->pref_salvabile, &e);
-    if (o->servizi == NULL) {
+    if (!ph_cambio_avvia(o->cambio, &e)) {
         /* Il dettaglio puo' contenere percorsi della cartella personale: non si stampa. */
-        fprintf(stderr, "YASDE 2.3: i servizi non si sono avviati\n");
+        fprintf(stderr, "YASDE 2.4: i servizi non si sono avviati\n");
+        ph_cambio_libera(o->cambio);
+        o->cambio = NULL;
         o->uscita = 1;
         g_application_quit(a);
         return;
     }
-    o->sh = ph_shell_nuova(o->servizi);
-    o->win = ph_finestra_nuova(o->app, o->sh);
-    /* Se la finestra viene distrutta prima della chiusura ordinata (uscita
-     * dell'applicazione) il puntatore si azzera da solo. */
-    g_object_add_weak_pointer(G_OBJECT(o->win), (gpointer *)&o->win);
-    g_signal_connect(o->win, "close-request", G_CALLBACK(su_chiusura_finestra), o);
-    ph_ossatura_installa_pezzi(o->sh);
-    ph_appunti_installa(o->sh);
-    gtk_window_present(o->win);
+    gtk_window_present(ph_cambio_finestra(o->cambio));
 }
 
 static void su_fine(GApplication *a, gpointer dati)
@@ -186,9 +199,9 @@ int ph_ossatura_esegui(int argc, char **argv)
     int r = ph_cfg_preferenze_carica(&o.pref, &e);
     o.pref_salvabile = r != -1;
     if (r == 1)
-        fprintf(stderr, "YASDE 2.3: preferenze illeggibili messe da parte, uso i valori predefiniti\n");
+        fprintf(stderr, "YASDE 2.4: preferenze illeggibili messe da parte, uso i valori predefiniti\n");
     else if (r == -1)
-        fprintf(stderr, "YASDE 2.3: preferenze non lette, uso i valori predefiniti e non li salvo\n");
+        fprintf(stderr, "YASDE 2.4: preferenze non lette, uso i valori predefiniti e non li salvo\n");
     if (r == -1)
         ph_cfg_preferenze_predefinite(&o.pref);
     ph_lingua_inizializza(o.pref.lingua);
@@ -206,7 +219,8 @@ int ph_ossatura_esegui(int argc, char **argv)
     g_signal_connect(o.app, "shutdown", G_CALLBACK(su_fine), &o);
     int stato = g_application_run(G_APPLICATION(o.app), argc, argv);
     chiudi_tutto(&o);
+    ph_cambio_libera(o.cambio);
     g_object_unref(o.app);
-    fprintf(stderr, "YASDE 2.3: chiusura pulita\n");
+    fprintf(stderr, "YASDE 2.4: chiusura pulita\n");
     return stato != 0 ? stato : o.uscita;
 }

@@ -155,8 +155,8 @@ def prova(pid_propri):
     threading.Thread(target=raccogli, daemon=True).start()
     s = socket.create_connection(("127.0.0.1", PORTA), timeout=30)
     s.sendall(b"comandi\n")
-    t, b, ms = chiedi(s, 1, struct.pack(">H", 3))
-    controlla(t == 2 and struct.unpack(">H", b[:2])[0] == 3, "SALUTO versione 3 -> OK")
+    t, b, ms = chiedi(s, 1, struct.pack(">H", 4))
+    controlla(t == 2 and struct.unpack(">H", b[:2])[0] == 4, "SALUTO versione 4 -> OK")
 
     t, b, ms = chiedi(s, 0x91, b"\x14")
     try:

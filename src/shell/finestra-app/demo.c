@@ -1088,7 +1088,7 @@ static void prova_mouse(Demo *d)
     PULITO;
     controllo(MOUSE("contenuto", "giu", BTN_SX) && MOUSE("contenuto", "muovi", 0) && MOUSE("contenuto", "su", 0),
               "mouse: sinistro, gesti accettati");
-    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){1, 1, 0}), "mouse: sinistro = giu 1, muovi 1, su 0");
+    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){0x81, 0x81, 0}), "mouse: sinistro = giu 0x81, muovi 0x81, su 0");
 
     /* Destro: bit 2. */
     PULITO;
@@ -1096,7 +1096,7 @@ static void prova_mouse(Demo *d)
     controllo(ph_finestra_app_demo_gesto_in_corso(d->sh), "mouse: destro giu apre il gesto");
     MOUSE("contenuto", "muovi", 0);
     MOUSE("contenuto", "su", 0);
-    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){2, 2, 0}), "mouse: destro = giu 2, muovi 2, su 0");
+    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){0x82, 0x82, 0}), "mouse: destro = giu 2, muovi 2, su 0");
     controllo(!ph_finestra_app_demo_gesto_in_corso(d->sh), "mouse: destro su chiude il gesto");
 
     /* Centrale: bit 4. */
@@ -1104,7 +1104,7 @@ static void prova_mouse(Demo *d)
     MOUSE("contenuto", "giu", BTN_CE);
     MOUSE("contenuto", "muovi", 0);
     MOUSE("contenuto", "su", 0);
-    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){4, 4, 0}), "mouse: centrale = giu 4, muovi 4, su 0");
+    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){0x84, 0x84, 0}), "mouse: centrale = giu 4, muovi 4, su 0");
 
     /* Barra del titolo e bordo: nessun tocco, nessun gesto (il destro non sposta ne' ridimensiona). */
     PULITO;
@@ -1142,38 +1142,292 @@ static void prova_mouse(Demo *d)
     MOUSE("contenuto", "giu", BTN_DX);
     MOUSE("contenuto", "muovi", 0);
     MOUSE("contenuto", "su", 0);
-    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){1, 1, 0}), "mouse: (difesa) destro durante il sinistro ignorato");
+    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){0x81, 0x81, 0}), "mouse: (difesa) destro durante il sinistro ignorato");
     PULITO;
     MOUSE("contenuto", "giu", BTN_DX);
     MOUSE("contenuto", "giu", BTN_SX);
     MOUSE("contenuto", "giu", BTN_CE);
     MOUSE("contenuto", "muovi", 0);
     MOUSE("contenuto", "su", 0);
-    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){2, 2, 0}), "mouse: (difesa) sinistro e centrale durante il destro ignorati");
+    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){0x82, 0x82, 0}), "mouse: (difesa) sinistro e centrale durante il destro ignorati");
+
+    /* Versione 4: il dito sul touchscreen resta un dito (sinistro senza il bit 7), anche con le stesse
+     * finestre e gli stessi punti del mouse. */
+    PULITO;
+    controllo(MOUSE("contenuto", "giu-dito", BTN_SX) && MOUSE("contenuto", "muovi", 0) && MOUSE("contenuto", "su", 0),
+              "dito: gesti accettati");
+    controllo(tocchi_sono(d, 3, (int[]){G, M, S}, (unsigned[]){1, 1, 0}),
+              "dito: giu 1, muovi 1, su 0 (senza il bit del mouse)");
+
+    /* Modificatori: Maiusc (1) e Ctrl (0x1000) arrivano con il tocco. */
+    PULITO;
+    ph_finestra_app_demo_meta(d->sh, 0x1001);
+    MOUSE("contenuto", "giu", BTN_SX);
+    MOUSE("contenuto", "su", 0);
+    {
+        PhFaDemoTocco t[PH_FA_DEMO_TOCCHI_MAX];
+        controllo(ph_finestra_app_demo_tocchi(d->sh, t, PH_FA_DEMO_TOCCHI_MAX) == 2 && t[0].meta == 0x1001,
+                  "modificatori: il tocco porta Maiusc e Ctrl");
+    }
+    ph_finestra_app_demo_meta(d->sh, 0);
+
+    /* Movimento senza pulsanti: MUOVE sul contenuto, ESCE quando lo lascia o passa a un'altra finestra;
+     * mai sul titolo; la finestra sotto il puntatore NON viene portata davanti. */
+    {
+        PhFaDemoPuntatore p[PH_FA_DEMO_TOCCHI_MAX];
+        enum { PM = PH_SRV_PUNTATORE_MUOVE, PE = PH_SRV_PUNTATORE_ESCE };
+        MOUSE0("contenuto", "giu", BTN_SX); /* la finestra 0 e' l'attiva */
+        MOUSE0("contenuto", "su", 0);
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "passa", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 1 && p[0].azione == PM,
+                  "puntatore: sul contenuto manda MUOVE");
+        controllo(attiva_e(d, 0), "puntatore: passare sopra una finestra non la porta davanti");
+        MOUSE("contenuto", "passa", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 && p[1].azione == PM,
+                  "puntatore: un secondo movimento e' un altro MUOVE");
+        MOUSE0("contenuto", "passa", 0); /* altra finestra: ESCE dalla 1, MUOVE nella 0 */
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 4 && p[2].azione == PE &&
+                      p[3].azione == PM,
+                  "puntatore: da una finestra all'altra esce dalla vecchia ed entra nella nuova");
+        MOUSE0("titolo", "passa", 0); /* titolo: ESCE */
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 5 && p[4].azione == PE,
+                  "puntatore: sul titolo esce");
+        MOUSE0("titolo", "passa", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 5,
+                  "puntatore: fuori dal contenuto non manda altro (nessun ESCE doppio)");
+        MOUSE("pulsante", "passa", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 5,
+                  "puntatore: su un pulsante non manda nulla");
+        /* Un gesto in corso: ESCE, niente MUOVE. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "passa", 0);
+        MOUSE("contenuto", "giu", BTN_SX);
+        MOUSE("contenuto", "passa", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 && p[0].azione == PM &&
+                      p[1].azione == PE,
+                  "puntatore: con un gesto in corso esce e non si muove");
+        MOUSE("contenuto", "su", 0);
+        /* Uscita del puntatore dalla shell. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "passa", 0);
+        MOUSE("contenuto", "esci", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 && p[1].azione == PE,
+                  "puntatore: uscita dalla shell = ESCE");
+    }
+
+    /* Tasti: posizione fisica, modificatori come tasti, lettere come tasti, testo per gli altri casi. */
+    {
+        PhFaDemoTasto t[PH_FA_DEMO_TOCCHI_MAX];
+        MOUSE("contenuto", "giu", BTN_SX); /* la finestra 1 e' attiva e ha il fuoco */
+        MOUSE("contenuto", "su", 0);
+        ph_finestra_app_demo_input_azzera(d->sh);
+        /* Maiusc sinistro giu': tasto 59 con il proprio bit, posizione 42. */
+        controllo(ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Shift_L, 50, 0, true, false, NULL), "tasti: Maiusc giu'");
+        /* 'A' con Maiusc, posizione 30 (keycode 38): tasto 29, nessun testo. */
+        controllo(ph_finestra_app_demo_tasto(d->sh, GDK_KEY_A, 38, GDK_SHIFT_MASK, true, false, NULL), "tasti: A giu'");
+        controllo(ph_finestra_app_demo_tasto(d->sh, GDK_KEY_A, 38, GDK_SHIFT_MASK, false, false, NULL), "tasti: A su");
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Shift_L, 50, GDK_SHIFT_MASK, false, false, NULL);
+        unsigned n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 4 && t[0].tipo == 0 && t[0].codice == 59 && t[0].meta == 1 && t[0].scancode == 42 &&
+                      t[1].tipo == 0 && t[1].codice == 29 && t[1].meta == 1 && t[1].scancode == 30 &&
+                      t[2].tipo == 1 && t[2].codice == 29 && t[2].scancode == 30 &&
+                      t[3].tipo == 1 && t[3].codice == 59 && t[3].meta == 0 && t[3].scancode == 42,
+                  "tasti: Maiusc e lettera come tasti, ogni giu' ha il suo su, il su del Maiusc senza il suo bit");
+        /* Lo stesso carattere composto dal metodo di input (Simple lo filtra e lo committa): UN tasto, nessun testo. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        controllo(ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 38, 0, true, true, "a"), "tasti: 'a' filtrata e composta");
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 38, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 2 && t[0].tipo == 0 && t[0].codice == 29 && t[1].tipo == 1,
+                  "tasti: il carattere semplice composto non parte anche come testo");
+        /* Composizione vera ('e' dopo un tasto morto compone 'é'): testo, nessun tasto. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        controllo(ph_finestra_app_demo_tasto(d->sh, GDK_KEY_e, 26, 0, true, true, "\xc3\xa9"), "tasti: composizione");
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_e, 26, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 1 && t[0].tipo == 2, "tasti: la composizione vera resta testo e non lascia tasti giu'");
+        /* Il tasto preso dal metodo di input senza testo (tasto morto): nulla. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_dead_acute, 48, 0, true, true, NULL);
+        controllo(ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX) == 0, "tasti: tasto morto, nulla");
+        /* Altra tastiera: la 'a' esce in posizione 'q' -> testo, come oggi. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 24, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 24, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 1 && t[0].tipo == 2, "tasti: carattere di un'altra tastiera = testo");
+        /* Invio: tasto con la posizione fisica (28), giu' e su. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Return, 36, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Return, 36, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 2 && t[0].codice == 66 && t[0].scancode == 28 && t[1].tipo == 1 && t[1].scancode == 28,
+                  "tasti: Invio con la posizione fisica");
+        /* Un tasto tenuto giu': le ripetizioni sono altri giu', il su e' uno solo. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 38, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 38, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 38, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 3 && t[0].tipo == 0 && t[1].tipo == 0 && t[2].tipo == 1,
+                  "tasti: ripetizioni = altri giu', un solo su");
+        /* Il metodo di input conferma un testo in sospeso e lascia passare Invio: parte il testo E parte Invio. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        controllo(ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Return, 36, 0, true, false, "x"), "tasti: Invio con testo in sospeso");
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Return, 36, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 3 && t[0].tipo == 2 && t[1].tipo == 0 && t[1].codice == 66 && t[2].tipo == 1,
+                  "tasti: il tasto lasciato passare dal metodo di input arriva dopo il testo (non si perde)");
+        /* Perdita del fuoco: tutti i tasti (Maiusc e lettera) si rilasciano e il mouse esce dal contenuto. */
+        {
+            PhFaDemoPuntatore p[PH_FA_DEMO_TOCCHI_MAX];
+            ph_finestra_app_demo_input_azzera(d->sh);
+            ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Shift_L, 50, 0, true, false, NULL);
+            ph_finestra_app_demo_tasto(d->sh, GDK_KEY_A, 38, GDK_SHIFT_MASK, true, false, NULL);
+            MOUSE("contenuto", "passa", 0);
+            MOUSE("contenuto", "fuoco", 0);
+            n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+            controllo(n == 4 && t[2].tipo == 1 && t[3].tipo == 1 &&
+                          ((t[2].codice == 59 && t[3].codice == 29) || (t[2].codice == 29 && t[3].codice == 59)),
+                      "fuoco perso: Maiusc e lettera rilasciati");
+            controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 &&
+                          p[1].azione == PH_SRV_PUNTATORE_ESCE,
+                      "fuoco perso: il mouse esce dal contenuto");
+            /* Inizio dello zoom (Ctrl + rotella): ESCE prima del pizzico. */
+            ph_finestra_app_demo_input_azzera(d->sh);
+            MOUSE("contenuto", "passa", 0);
+            controllo(ph_finestra_app_demo_azione(d->sh, "zoom", 1), "zoom: avviato");
+            controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 &&
+                          p[0].azione == PH_SRV_PUNTATORE_MUOVE && p[1].azione == PH_SRV_PUNTATORE_ESCE,
+                      "zoom: l'inizio del pizzico chiude il passaggio");
+            MOUSE("contenuto", "esci", 0); /* chiude il pizzico aperto */
+            /* Finestra in pausa e punto nelle bande: nessun MUOVE (e ESCE se aveva il passaggio). */
+            ph_finestra_app_demo_input_azzera(d->sh);
+            MOUSE("contenuto", "passa", 0);
+            MOUSE("contenuto", "in-pausa-si", 0);
+            MOUSE("contenuto", "passa", 0);
+            MOUSE("contenuto", "passa", 0);
+            MOUSE("contenuto", "in-pausa-no", 0);
+            controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 &&
+                          p[0].azione == PH_SRV_PUNTATORE_MUOVE && p[1].azione == PH_SRV_PUNTATORE_ESCE,
+                      "puntatore: con la finestra in pausa esce e non si muove");
+            ph_finestra_app_demo_input_azzera(d->sh);
+            MOUSE("contenuto", "banda-si", 0); /* le finestre di prova non hanno bande: se ne finge una */
+            MOUSE("contenuto", "passa", 0);
+            controllo(MOUSE("banda", "passa", 0), "puntatore: la finestra ha una banda accanto all'immagine");
+            MOUSE("banda", "passa", 0);
+            controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 &&
+                          p[1].azione == PH_SRV_PUNTATORE_ESCE,
+                      "puntatore: nelle bande esce e non si muove");
+            MOUSE("contenuto", "banda-no", 0);
+            MOUSE("contenuto", "esci", 0);
+        }
+        /* Tabella dei premuti piena, percorso del metodo di input: il 17esimo giu' NON parte (il suo su non
+         * potrebbe partire mai) e non diventa nemmeno testo. */
+        {
+            static const struct { unsigned kv, kc; const char *c; } L[] = {
+                {GDK_KEY_q, 24, "q"}, {GDK_KEY_w, 25, "w"}, {GDK_KEY_e, 26, "e"}, {GDK_KEY_r, 27, "r"},
+                {GDK_KEY_t, 28, "t"}, {GDK_KEY_y, 29, "y"}, {GDK_KEY_u, 30, "u"}, {GDK_KEY_i, 31, "i"},
+                {GDK_KEY_o, 32, "o"}, {GDK_KEY_p, 33, "p"}, {GDK_KEY_a, 38, "a"}, {GDK_KEY_s, 39, "s"},
+                {GDK_KEY_d, 40, "d"}, {GDK_KEY_f, 41, "f"}, {GDK_KEY_g, 42, "g"}, {GDK_KEY_h, 43, "h"},
+                {GDK_KEY_j, 44, "j"},
+            };
+            ph_finestra_app_demo_input_azzera(d->sh);
+            for (unsigned i = 0; i < 17; i++)
+                ph_finestra_app_demo_tasto(d->sh, L[i].kv, L[i].kc, 0, true, true, L[i].c);
+            n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+            controllo(n == 16, "tasti: tabella piena, il 17esimo giu' non parte (ne' come tasto ne' come testo)");
+            MOUSE("contenuto", "fuoco", 0);
+            n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+            controllo(n == 32 && t[31].tipo == 1, "tasti: il fuoco perso rilascia tutti i 16");
+        }
+        /* Cambio di finestra attiva a tasto giu': il su va alla finestra che ha ricevuto il giu'. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 38, 0, true, false, NULL);
+        MOUSE0("contenuto", "giu", BTN_SX);
+        MOUSE0("contenuto", "su", 0);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_b, 56, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_a, 38, 0, false, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_b, 56, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 4 && t[0].tipo == 0 && t[1].tipo == 0 && t[2].tipo == 1 && t[3].tipo == 1 &&
+                      t[0].fin == t[2].fin && t[1].fin == t[3].fin && t[0].fin != t[1].fin,
+                  "tasti: il su va alla finestra del giu' anche dopo un cambio di finestra attiva");
+        MOUSE("contenuto", "giu", BTN_SX); /* di nuovo la finestra 1 attiva, per le prove che seguono */
+        MOUSE("contenuto", "su", 0);
+        /* Tasto riservato (Ctrl+R) con Ctrl giu': la scorciatoia resta della shell e Ctrl ha il suo su. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Control_L, 37, 0, true, false, NULL);
+        controllo(ph_finestra_app_demo_tasto(d->sh, GDK_KEY_r, 27, GDK_CONTROL_MASK, true, false, NULL),
+                  "tasti: Ctrl+R consumato dalla shell");
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Control_L, 37, GDK_CONTROL_MASK, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 2 && t[0].tipo == 0 && t[0].codice == 113 && t[1].tipo == 1 && t[1].codice == 113 && t[1].meta == 0,
+                  "tasti: con una scorciatoia riservata Ctrl resta un tasto con il suo su (nessun tasto per la R)");
+        /* Stessa posizione fisica, codice diverso alla ripetizione (Bloc Num cambiato a tasto giu': qui Su poi
+         * Giu' sullo stesso tasto): il su riporta ogni coppia davvero mandata. */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Up, 60, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Down, 60, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Down, 60, 0, false, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 4 && t[0].tipo == 0 && t[0].codice == 19 && t[1].tipo == 0 && t[1].codice == 20 &&
+                      t[2].tipo == 1 && t[3].tipo == 1 &&
+                      ((t[2].codice == 19 && t[3].codice == 20) || (t[2].codice == 20 && t[3].codice == 19)),
+                  "tasti: un codice diverso alla ripetizione non lascia il primo giu'");
+        /* Ctrl e 'c' (scorciatoia, non riservata) restano giu': la chiusura della finestra li rilascia (sotto). */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_Control_L, 37, 0, true, false, NULL);
+        ph_finestra_app_demo_tasto(d->sh, GDK_KEY_c, 54, GDK_CONTROL_MASK, true, false, NULL);
+        n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 2 && t[0].codice == 113 && t[0].meta == 0x1000 && t[1].codice == 31 && t[1].meta == 0x1000 &&
+                      t[1].scancode == 46,
+                  "tasti: Ctrl giu' e C giu' (scorciatoia) portano il modificatore");
+    }
 
     /* Perdita del puntatore a pulsante giu: annulla (pulsanti 0), mai un giu senza chiusura. */
     PULITO;
     MOUSE("contenuto", "giu", BTN_DX);
     MOUSE("contenuto", "annulla", 0);
-    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){2, 0}) && !ph_finestra_app_demo_gesto_in_corso(d->sh),
+    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){0x82, 0}) && !ph_finestra_app_demo_gesto_in_corso(d->sh),
               "mouse: annullamento a destro giu = annulla");
     /* ...e dopo l'annullamento la fine arrivata dal toolkit non manda altro. */
     MOUSE("contenuto", "su", 0);
-    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){2, 0}), "mouse: dopo l'annullamento nessun su");
+    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){0x82, 0}), "mouse: dopo l'annullamento nessun su");
 
     /* Pausa (finestra minimizzata) a pulsante giu: annulla. Finestra 0, le altre servono dopo. */
     PULITO;
     MOUSE0("contenuto", "giu", BTN_DX);
     ph_finestra_app_demo_azione(d->sh, "minimizza", 0);
-    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){2, 0}) && !ph_finestra_app_demo_gesto_in_corso(d->sh),
+    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){0x82, 0}) && !ph_finestra_app_demo_gesto_in_corso(d->sh),
               "mouse: pausa a destro giu = annulla");
 
     /* Finestra chiusa a pulsante giu: annulla. */
     PULITO;
     MOUSE("contenuto", "giu", BTN_CE);
     ph_finestra_app_demo_chiudi_ora(d->sh, 1);
-    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){4, 0}) && !ph_finestra_app_demo_gesto_in_corso(d->sh),
+    controllo(tocchi_sono(d, 2, (int[]){G, A}, (unsigned[]){0x84, 0}) && !ph_finestra_app_demo_gesto_in_corso(d->sh),
               "mouse: finestra chiusa a centrale giu = annulla");
+    /* La chiusura ha rilasciato i tasti rimasti giu' (Ctrl e C): un su per ciascuno, con la posizione. */
+    {
+        PhFaDemoTasto t[PH_FA_DEMO_TOCCHI_MAX];
+        unsigned n = ph_finestra_app_demo_tasti(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(n == 4 && t[2].tipo == 1 && t[2].codice == 113 && t[2].scancode == 29 && t[3].tipo == 1 &&
+                      t[3].codice == 31 && t[3].scancode == 46,
+                  "tasti: la chiusura della finestra rilascia tutto (modificatori e lettere)");
+    }
+    /* Pausa con il mouse sopra il contenuto: ESCE prima. La finestra 2 (Browser) e' ora in posizione 1. */
+    {
+        PhFaDemoPuntatore p[PH_FA_DEMO_TOCCHI_MAX];
+        controllo(ph_finestra_app_demo_mouse_pronto(d->sh, 1), "puntatore: la finestra del Browser ha un'immagine");
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "passa", 0);
+        ph_finestra_app_demo_azione(d->sh, "minimizza", 1);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 &&
+                      p[0].azione == PH_SRV_PUNTATORE_MUOVE && p[1].azione == PH_SRV_PUNTATORE_ESCE,
+                  "puntatore: la pausa chiude il passaggio");
+    }
 }
 
 static gboolean passo_mouse(gpointer u)
@@ -1472,7 +1726,7 @@ int main(int argc, char **argv)
         /* Nessun avviso di GTK (per esempio "snapshot without a current allocation") deve comparire. */
         g_log_set_always_fatal((GLogLevelFlags)(G_LOG_FATAL_MASK | G_LOG_LEVEL_WARNING | G_LOG_LEVEL_CRITICAL));
     }
-    int rc = ph_finto_demo(argc, argv, "YASDE 2.3 - demo finestra-app", installa, &d);
+    int rc = ph_finto_demo(argc, argv, "YASDE 2.4 - demo finestra-app", installa, &d);
     /* La prova --compat deve aver finito tutti i passi nel tempo dato (--prova MS). */
     if (d.compat && d.passo < G_N_ELEMENTS(PASSI_COMPAT)) {
         fprintf(stderr, "demo: prova compatibilita' NON FINITA (passo %u)\n", d.passo);

@@ -744,7 +744,7 @@ static void tocco_contenuto(Flusso *s, uint8_t azione, double x, double y)
     uint16_t vx, vy, vw, vh;
     bool dentro;
     if (g_comp != NULL && a_video(s, x, y, &vx, &vy, &vw, &vh, &dentro))
-        ph_input_tocco(g_comp, atomic_load(&s->id), vw, vh, azione, vx, vy, azione == PH_TOCCO_SU ? 0 : 1, NULL);
+        ph_input_tocco(g_comp, atomic_load(&s->id), vw, vh, azione, vx, vy, azione == PH_TOCCO_SU ? 0 : 1, 0, NULL);
 }
 
 static void trascina_inizio(GtkGestureDrag *g, double x, double y, gpointer dati)
@@ -811,7 +811,7 @@ static gboolean rotella(GtkEventControllerScroll *c, double dx, double dy, gpoin
     bool dentro;
     if (g_comp != NULL && a_video(s, g_mouse_x, g_mouse_y, &vx, &vy, &vw, &vh, &dentro) && dentro)
         ph_input_rotella(g_comp, atomic_load(&s->id), vw, vh, vx, vy, (int16_t)(dx * 120.0),
-                         (int16_t)(-dy * 120.0), NULL);
+                         (int16_t)(-dy * 120.0), 0, NULL);
     return TRUE;
 }
 
@@ -884,7 +884,7 @@ static void *thread_scorrimento(void *arg)
                 int da = (gesto & 1) ? h / 4 : h * 3 / 4, fino = (gesto & 1) ? h * 3 / 4 : h / 4;
                 int y = da + (fino - da) * kk / PASSI_SCORRIMENTO;
                 ph_input_tocco(g_comp, atomic_load(&s->id), (uint16_t)w, (uint16_t)h, az,
-                               (uint16_t)(w / 2), (uint16_t)y, 0, NULL);
+                               (uint16_t)(w / 2), (uint16_t)y, 0, 0, NULL);
             }
         }
         gesto++;

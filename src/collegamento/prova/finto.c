@@ -3,6 +3,7 @@
  * thread della prova e (per l'avviso di blocco) "dal componente". */
 #include "finto.h"
 
+#include <arpa/inet.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,6 +53,9 @@ static Tel tel[FINTO_MAX_TEL];
 static int scop_lista[FINTO_MAX_TEL], scop_n;
 static bool scop_nomi = true;
 static int scop_ritardo, scop_chiamate;
+static bool scop_fallisce, noti_illeggibili;
+static int noti_carichi;
+static char abb_alias[64];
 static int coll_ritardo, avvia_ritardo, coll_chiamate, avvia_chiamate;
 static long coll_istanti[256];
 static int abb_tel = -1, abb_chiamate, shell_falliscono, coll_fallite;
@@ -95,6 +99,9 @@ void finto_reset(void) {
     coll_ritardo = avvia_ritardo = coll_chiamate = avvia_chiamate = 0;
     abb_tel = -1;
     abb_chiamate = 0;
+    scop_fallisce = noti_illeggibili = false;
+    noti_carichi = 0;
+    abb_alias[0] = '\0';
     shell_falliscono = coll_fallite = 0;
     abb_visibile = true;
     dati_rifiuta = false;
@@ -265,6 +272,27 @@ void finto_scoperta_nomi(bool con_seriale) {
     scop_nomi = con_seriale;
     pthread_mutex_unlock(&M);
 }
+void finto_abbinamento_alias(const char *host) {
+    pthread_mutex_lock(&M);
+    copia(abb_alias, sizeof abb_alias, host);
+    pthread_mutex_unlock(&M);
+}
+int finto_noti_carichi(void) {
+    pthread_mutex_lock(&M);
+    int n = noti_carichi;
+    pthread_mutex_unlock(&M);
+    return n;
+}
+void finto_scoperta_fallisce(bool si) {
+    pthread_mutex_lock(&M);
+    scop_fallisce = si;
+    pthread_mutex_unlock(&M);
+}
+void finto_noti_illeggibili(bool si) {
+    pthread_mutex_lock(&M);
+    noti_illeggibili = si;
+    pthread_mutex_unlock(&M);
+}
 void finto_scoperta_ritardo_ms(int ms) {
     pthread_mutex_lock(&M);
     scop_ritardo = ms;
@@ -396,6 +424,11 @@ void ph_cfg_telefoni_predefiniti(PhCfgTelefoni *t) { memset(t, 0, sizeof *t); }
 int ph_cfg_telefoni_carica(PhCfgTelefoni *t, PhErrore *e) {
     (void)e;
     pthread_mutex_lock(&M);
+    noti_carichi++;
+    if (noti_illeggibili) {
+        pthread_mutex_unlock(&M);
+        return -1;
+    }
     *t = noti;
     pthread_mutex_unlock(&M);
     return 0;
@@ -436,13 +469,16 @@ void ph_chiave_libera(PhChiave *c) {
 
 /* ---- scoperta e abbinamento ---------------------------------------------------*/
 int ph_scoperta_cerca(int durata_ms, PhTelefonoTrovato *trovati, size_t massimo, PhErrore *e) {
-    (void)e;
     pthread_mutex_lock(&M);
     scop_chiamate++;
     int rit = scop_ritardo;
     pthread_mutex_unlock(&M);
     dormi_ms(rit < durata_ms ? rit : durata_ms);
     pthread_mutex_lock(&M);
+    if (scop_fallisce) {
+        pthread_mutex_unlock(&M);
+        return ph_errore(e, "scoperta finta guasta");
+    }
     size_t n = 0;
     for (int k = 0; k < scop_n && n < massimo; k++) {
         const Tel *t = &tel[scop_lista[k]];
@@ -473,6 +509,22 @@ int ph_scoperta_cerca(int durata_ms, PhTelefonoTrovato *trovati, size_t massimo,
     return (int)n;
 }
 
+/* Stesso indirizzo anche scritto in un'altra grafia (come fa un telefono vero). */
+static bool stesso_ip(const char *a, const char *b) {
+    char x[64], y[64];
+    copia(x, sizeof x, a);
+    copia(y, sizeof y, b);
+    size_t n = strlen(x);
+    if (n >= 2 && x[0] == '[' && x[n - 1] == ']') {
+        memmove(x, x + 1, n - 2);
+        x[n - 2] = '\0';
+    }
+    unsigned char p[16], q[16];
+    if (inet_pton(AF_INET, x, p) == 1 && inet_pton(AF_INET, y, q) == 1) return memcmp(p, q, 4) == 0;
+    if (inet_pton(AF_INET6, x, p) == 1 && inet_pton(AF_INET6, y, q) == 1) return memcmp(p, q, 16) == 0;
+    return strcmp(x, y) == 0;
+}
+
 int ph_abbinamento_esegui(const char *host, uint16_t porta, const char *codice,
                           const PhChiave *chiave, int timeout_ms, PhErrore *e) {
     (void)timeout_ms;
@@ -483,7 +535,8 @@ int ph_abbinamento_esegui(const char *host, uint16_t porta, const char *codice,
     dormi_ms(rit);
     pthread_mutex_lock(&M);
     bool ok = abb_tel >= 0 && strcmp(codice, "123456") == 0 &&
-              strcmp(host, tel[abb_tel].host) == 0 && porta == 40000 + abb_tel;
+              (stesso_ip(host, tel[abb_tel].host) || (abb_alias[0] && strcmp(host, abb_alias) == 0)) &&
+              porta == 40000 + abb_tel;
     if (ok) tel[abb_tel].chiave_ok = chiave->id;
     pthread_mutex_unlock(&M);
     /* gli errori finti riportano l'indirizzo, come puo' fare un pezzo vero */

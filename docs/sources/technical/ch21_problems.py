@@ -60,12 +60,22 @@ S6 = p("When the wireless debugging is switched off and on, the phone's init sys
 
 S7 = p("What the project's own record says has not been seen working in the real program.", lead=True) + ul([
     "Tried live on 24 November 2026 with the AppImage, on one machine and one phone: pairing from an empty installation, the panel turning off at connection, the bar volume at 100%, Compatibility. The AppImage with the interface was tried on one distribution; the others are not. "
+    "Version 2.4, never tried live (tests with fakes only): hover and keys in real apps (a remote desktop in Chrome is the case that led to it) and the continuous movement of the mouse, where Android might draw a pointer of its own in the video (it did not when measured without movement), and the switch between two real phones (no second phone available).",
     "Never tried live: every English sentence on screen (error sentences too), "
     "the pairing screen's three instruction lines, a wrong pairing code, a code pasted with spaces, authorization revoked from the phone, and wireless debugging switched off and on with the app open.",
     "The " + ui("Compatibility") + " switch was confirmed live with one app (Onecta by Daikin drawn at the right size in a phone-shaped window; the hot change is enough). The weather has not been tried live with a real forecast request.",
     "The AppImage on another distribution and with another glibc, and everything the build script cannot see (" + rif("What the build does not prove") + ").",
     "Behavior at fractional scales and on small screens (" + rif("The 1:1 image at fractional scales") + ").",
     "One phone only: other makers and Android versions are not covered.",
+])
+
+S7b = p("Limits of the input and of the switch of phone, as the code works in version 2.4. They are choices or known limits, not defects waiting for a fix.", lead=True) + ul([
+    "<b>Accents and other layouts.</b> A letter or digit is sent as a key only when its character is the one a US keyboard gives at that position. Accented letters, other layouts, dead keys and anything composed by the input method go as text (" + c("TESTO") + ": plain ASCII is typed, other characters go through the clipboard and a paste). So for a non-US keyboard the apps receive characters, not key events.",
+    "<b>The Super key</b> is never forwarded to the apps (it has no Android code in the table, and the desktop of the PC normally takes it first).",
+    "<b>Dragging with the left button</b> in an app is now a mouse drag: a browser selects text instead of scrolling the page; the wheel, a touchpad scroll or the finger on the touchscreen of the PC scroll. This is the behaviour of a real mouse.",
+    "<b>Hover and the phone in hand.</b> The pointer messages do not turn the phone panel off again; a click, a key or a wheel do.",
+    "<b>The switch of phone is a restart</b> of the state of the application: the windows of the first phone close, the first phone is restored, and the second one connects with its own desktop. Nothing of the first phone stays open.",
+    "<b>One phone at a time.</b> There is no connection to two phones together, and no list of phones other than the paired ones in " + c("telefoni.toml") + ".",
 ])
 
 S8 = p("Places where the written documents and the code do not agree. The code is right.", lead=True) + table(["Where", "What it says", "What the code does"], [
@@ -91,5 +101,6 @@ CHAPTER = ("Known problems", [
     ("Functions that are off", S5),
     ("Restores lost when the debugging restarts", S6),
     ("Never tried live", S7),
+    ("Limits of input and of the switch of phone", S7b),
     ("Documents that disagree with the code", S8),
 ])

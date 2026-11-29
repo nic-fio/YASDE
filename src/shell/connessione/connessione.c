@@ -26,7 +26,9 @@ typedef struct {
     GtkWidget *passi[PH_CNX_PASSI_MAX];
     GtkWidget *campo_codice, *errore, *espansore, *campo_indirizzo;
     GtkWidget *riga_attesa, *spinner, *attesa;
-    GtkWidget *pulsante_abbina, *pulsante_cerca;
+    GtkWidget *pulsante_abbina, *pulsante_cerca, *pulsante_annulla;
+    void (*fn_annulla)(void *utente); /* «Cancel»: NULL = nessun pulsante */
+    void *utente_annulla;
     guint id_ascolto;
     guint id_attesa;       /* controllo periodico finche' il servizio sta ancora abbinando (nessun evento lo dice) */
     GtkEditable *delegato_codice; /* dove sta il filtro del campo */
@@ -38,12 +40,14 @@ typedef struct {
     bool comandi_attivi;
     bool campo_visibile;
     bool fuoco_dopo_esito; /* dopo un errore il fuoco torna al campo UNA volta */
+    bool annullato;         /* «Cancel» gia' cliccato: la funzione e' partita, i comandi restano spenti */
     bool morto;             /* destroy gia' passato: nessuna callback deve piu' toccare i widget */
 } Cnx;
 
 /* ---- Aggiornamento ------------------------------------------------------ */
 
 static void aggiorna(Cnx *d);
+static void richiesta_annulla(Cnx *d);
 
 /* Controllo periodico: finche' il servizio sta ancora abbinando si
  * ricontrolla; appena finisce la schermata torna normale. */
@@ -86,6 +90,11 @@ static void aggiorna(Cnx *d)
         return;
     PhSrvCollegamento c;
     ph_srv_collegamento(d->servizi, &c);
+    /* L'annullamento e' compiuto quando il collegamento esce dal modo «altro
+     * telefono»: da li' i comandi tornano attivi (niente vicolo cieco con la
+     * scheda visibile e tutto spento). */
+    if (!c.telefono_nuovo)
+        d->annullato = false;
     d->fase = ph_cnx_fase_con_stato(d->fase, c.stato);
     /* Se la schermata e' stata rimostrata mentre il servizio sta ancora
      * abbinando (richiesta annullata ma non finita), si comporta come durante
@@ -98,7 +107,7 @@ static void aggiorna(Cnx *d)
     if (servizio_occupato && d->id_attesa == 0 && fase == PH_CNX_FASE_IN_CORSO)
         d->id_attesa = g_timeout_add(200, su_attesa_servizio, d);
     PhCnxContenuto k;
-    if (!ph_cnx_contenuto_per(&c, fase, &k)) {
+    if (!ph_cnx_contenuto_per_con(&c, fase, d->fn_annulla != NULL, &k)) {
         /* Nulla da mostrare in questo stato (l'ossatura la nasconde): se
          * resta visibile un istante, ultimo contenuto senza comandi attivi. */
         d->comandi_attivi = false;
@@ -106,8 +115,13 @@ static void aggiorna(Cnx *d)
         gtk_widget_set_sensitive(d->espansore, FALSE);
         gtk_widget_set_sensitive(d->pulsante_cerca, FALSE);
         gtk_widget_set_sensitive(d->pulsante_abbina, FALSE);
+        gtk_widget_set_sensitive(d->pulsante_annulla, FALSE);
         return;
     }
+    /* Dopo il clic su «Cancel» la scheda aspetta di essere chiusa: i comandi
+     * restano spenti anche se arriva un nuovo stato del collegamento. */
+    if (d->annullato)
+        k.comandi_attivi = false;
     d->comandi_attivi = k.comandi_attivi;
     d->campo_visibile = k.campo_codice;
 
@@ -133,6 +147,10 @@ static void aggiorna(Cnx *d)
 
     gtk_widget_set_visible(d->pulsante_cerca, k.cerca_di_nuovo);
     gtk_widget_set_sensitive(d->pulsante_cerca, k.comandi_attivi);
+    /* «Cancel» resta attivo anche durante il tentativo (annulla proprio quello),
+     * ma non dopo il primo clic. */
+    gtk_widget_set_visible(d->pulsante_annulla, k.pulsante_annulla);
+    gtk_widget_set_sensitive(d->pulsante_annulla, k.pulsante_annulla && !d->annullato);
     aggiorna_abbina(d);
 
     /* Il fuoco va al campo quando entra la vista del codice, e torna li' dopo
@@ -222,6 +240,41 @@ static void su_cerca_di_nuovo(GtkButton *b, gpointer u)
     ph_srv_riconnetti_ora(d->servizi);
 }
 
+/* «Cancel»: annulla la richiesta in corso, spegne i comandi e avvisa chi ha
+ * dato la funzione, UNA volta sola. La funzione puo' far distruggere la scheda
+ * (da un giro successivo del ciclo): dopo la chiamata non si tocca piu' `d`. */
+static void su_annulla(GtkButton *b, gpointer u)
+{
+    (void)b;
+    Cnx *d = u;
+    if (d->morto || d->annullato || d->fn_annulla == NULL)
+        return;
+    d->annullato = true;
+    richiesta_annulla(d);
+    /* Niente codice ne' indirizzo in giro: i campi si svuotano. */
+    gtk_editable_set_text(GTK_EDITABLE(d->campo_codice), "");
+    gtk_editable_set_text(GTK_EDITABLE(d->campo_indirizzo), "");
+    d->fase = PH_CNX_FASE_RIPOSO;
+    d->errore_frase[0] = '\0';
+    aggiorna(d);
+    void (*fn)(void *) = d->fn_annulla;
+    void *utente = d->utente_annulla;
+    fn(utente);
+}
+
+void ph_connessione_imposta_annulla(GtkWidget *scheda, void (*annulla)(void *utente), void *utente)
+{
+    if (scheda == NULL)
+        return;
+    Cnx *d = g_object_get_data(G_OBJECT(scheda), "ph-connessione");
+    if (d == NULL || d->morto)
+        return;
+    d->fn_annulla = annulla;
+    d->utente_annulla = annulla != NULL ? utente : NULL;
+    d->annullato = false; /* un'altra funzione = un altro giro: «Cancel» di nuovo cliccabile */
+    aggiorna(d);
+}
+
 static void su_campo_cambiato(GtkEditable *e, gpointer u)
 {
     (void)e;
@@ -270,6 +323,7 @@ static void su_nascosta(GtkWidget *w, gpointer u)
     d->errore_frase[0] = '\0';
     d->vista_prec = -1;
     d->fuoco_dopo_esito = false;
+    d->annullato = false; /* rimostrata = nuovo giro: «Cancel» di nuovo cliccabile */
     gtk_editable_set_text(GTK_EDITABLE(d->campo_codice), "");
     gtk_editable_set_text(GTK_EDITABLE(d->campo_indirizzo), "");
     gtk_expander_set_expanded(GTK_EXPANDER(d->espansore), FALSE);
@@ -286,6 +340,9 @@ static void su_distruggi(GtkWidget *w, gpointer u)
     (void)w;
     Cnx *d = u;
     d->morto = true;
+    /* Dopo il dispose «Cancel» non chiama piu' nulla. */
+    d->fn_annulla = NULL;
+    d->utente_annulla = NULL;
     if (d->id_attesa != 0)
         g_source_remove(d->id_attesa);
     d->id_attesa = 0;
@@ -471,6 +528,15 @@ GtkWidget *ph_connessione_nuova(PhShell *sh)
     ph_shell_etichetta(d->pulsante_cerca, ph_t("Cerca di nuovo"), NULL);
     g_signal_connect(d->pulsante_cerca, "clicked", G_CALLBACK(su_cerca_di_nuovo), d);
     gtk_widget_set_visible(d->pulsante_cerca, FALSE);
+    /* «Cancel» (modo «altro telefono»): stesso stile di «Cerca di nuovo», a sinistra. */
+    d->pulsante_annulla = gtk_button_new_with_label(ph_t("Annulla"));
+    gtk_widget_add_css_class(d->pulsante_annulla, "ph-ghost");
+    gtk_widget_add_css_class(d->pulsante_annulla, "ph-bordato");
+    gtk_widget_add_css_class(d->pulsante_annulla, "ph-connessione-annulla");
+    ph_shell_etichetta(d->pulsante_annulla, ph_t("Annulla"), NULL);
+    g_signal_connect(d->pulsante_annulla, "clicked", G_CALLBACK(su_annulla), d);
+    gtk_widget_set_visible(d->pulsante_annulla, FALSE);
+    gtk_box_append(GTK_BOX(pulsanti), d->pulsante_annulla);
     gtk_box_append(GTK_BOX(pulsanti), d->pulsante_cerca);
     gtk_box_append(GTK_BOX(carta), pulsanti);
 

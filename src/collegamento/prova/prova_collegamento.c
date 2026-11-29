@@ -1156,6 +1156,339 @@ static void prova_giro_abbinamento(void) {
     nessun_oggetto_vivo();
 }
 
+/* ---- Telefono voluto e telefono nuovo (menu dei telefoni) -------------------------*/
+static bool attendi_scoperte(int n, int ms) {
+    long fine = ora_ms() + ms;
+    while (finto_scoperta_chiamate() < n) {
+        if (ora_ms() > fine) return false;
+        dormi(2);
+    }
+    return true;
+}
+
+static void prova_seriale_voluto(void) {
+    puts("seriale voluto: solo quel telefono dal primo tentativo");
+    PhColOpzioni o = veloci();
+    PhColAvviso a;
+    PhCollegamento *c;
+
+    /* in telefoni.toml: parte dal suo indirizzo, senza scoperta, anche se un altro e' piu' recente */
+    mondo_tre();
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "10.0.0.2:5555", 100);
+    finto_noti_aggiungi("SER0000CCC", "Mod-C", "10.0.0.3:5555", 200);
+    o.seriale_voluto = "SER0000BBB";
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000BBB") == 0);
+    CHECK(finto_scoperta_chiamate() == 0 && finto_collega_chiamate() == 1);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* non in telefoni.toml: solo la scoperta, accettando solo lui (il primo in lista e' un altro) */
+    mondo_tre();
+    int l[] = {2, 1, 0};
+    finto_scoperta_telefoni(l, 3);
+    o.seriale_voluto = "SER0000AAA";
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000AAA") == 0);
+    CHECK(finto_avvia_chiamate() == 1); /* gli altri non hanno avuto nemmeno il componente */
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* senza il voluto: CERCO e si riprova; poi compare */
+    mondo_tre();
+    finto_tel(3, "10.0.0.4", 5555, "SER0000DDD", "Mod-D");
+    int l3[] = {0, 1, 2};
+    finto_scoperta_telefoni(l3, 3);
+    o.seriale_voluto = "SER0000DDD";
+    c = avvia(&o);
+    CHECK(attendi_scoperte(3, 3000));
+    ph_col_stato(c, &a);
+    CHECK(a.stato == PH_COL_CERCO);
+    CHECK(finto_avvia_chiamate() == 0 && ev_conta_stato(PH_COL_COLLEGATO) == 0);
+    int l4[] = {0, 1, 2, 3};
+    finto_scoperta_telefoni(l4, 4);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000DDD") == 0);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* nomi mDNS muti: si collega, si legge il seriale, quello sbagliato si scarta prima del componente */
+    mondo_tre();
+    int l2[] = {0, 1};
+    finto_scoperta_telefoni(l2, 2);
+    finto_scoperta_nomi(false);
+    o.seriale_voluto = "SER0000CCC";
+    c = avvia(&o);
+    CHECK(attendi_collega(2, 3000));
+    CHECK(finto_avvia_chiamate() == 0);
+    ph_col_stato(c, &a);
+    CHECK(a.stato == PH_COL_CERCO);
+    long fine = ora_ms() + 1000;
+    while (finto_vivi_adb() != 0 && ora_ms() < fine) dormi(1);
+    CHECK(finto_vivi_adb() == 0); /* le connessioni sbagliate sono chiuse */
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* stringa vuota = NULL: comportamento di sempre (il primo) */
+    mondo_tre();
+    finto_scoperta_telefoni(l3, 3);
+    o.seriale_voluto = "";
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000AAA") == 0 && a.scelta_arbitraria);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* il voluto non riconosce piu' la chiave: NON_ABBINATO come sempre */
+    mondo_tre();
+    finto_scoperta_telefoni(l3, 3);
+    finto_tel_revoca(1);
+    o.seriale_voluto = "SER0000BBB";
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_NON_ABBINATO, 3000));
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+}
+
+static void prova_telefono_nuovo(void) {
+    puts("telefono nuovo: i noti non si collegano mai");
+    PhColOpzioni o = veloci();
+    PhColAvviso a;
+    PhCollegamento *c;
+    int l2[] = {0, 1};
+
+    /* A e B noti (A il piu' recente, e senza il codice nuovo vincerebbe): si collega solo C;
+     * seriale_voluto e' ignorato */
+    mondo_tre();
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "10.0.0.2:5555", 100);
+    o.telefono_nuovo = true;
+    o.seriale_voluto = "SER0000AAA";
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000CCC") == 0);
+    CHECK(!a.telefono.conosciuto);
+    CHECK(finto_creati_adb() == 1 && finto_collega_chiamate() == 1); /* A e B mai toccati */
+    CHECK(finto_noti_conta() == 3);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* dopo il collegamento vale la regola di sempre: C cade e torna, non si va su A */
+    mondo_tre();
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000BBB") == 0); /* il primo dei nuovi */
+    finto_tel_acceso(1, false);
+    CHECK(attendi_stato(c, PH_COL_PERSO, 3000));
+    int n = finto_collega_chiamate();
+    CHECK(attendi_collega(n + 2, 3000)); /* A e C ci sono ma non sono il telefono di prima */
+    ph_col_stato(c, &a);
+    CHECK(a.stato == PH_COL_PERSO);
+    finto_tel_acceso(1, true);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000BBB") == 0);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* tutti noti: nessuna connessione, nessun componente, NON_ABBINATO in attesa */
+    mondo_tre();
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "10.0.0.2:5555", 200);
+    finto_noti_aggiungi("SER0000CCC", "Mod-C", "10.0.0.3:5555", 100);
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_NON_ABBINATO, 3000));
+    CHECK(finto_creati_adb() == 0 && finto_avvia_chiamate() == 0);
+    /* compare un telefono nuovo: "riconnetti ora" lo collega */
+    finto_tel(3, "10.0.0.4", 5555, "SER0000DDD", "Mod-D");
+    int l4[] = {0, 1, 2, 3};
+    finto_scoperta_telefoni(l4, 4);
+    CHECK(ph_col_riconnetti_ora(c, NULL) == 0);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000DDD") == 0);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* nomi mDNS muti e indirizzi vecchi: il noto si scopre solo dal seriale; la connessione
+     * si apre, si scarta prima del componente e si chiude; nessun telefono nuovo = NON_ABBINATO */
+    mondo_tre_nome();
+    finto_scoperta_telefoni(l2, 2);
+    finto_scoperta_nomi(false);
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.9.9.9:1", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "10.9.9.9:2", 200);
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_NON_ABBINATO, 3000));
+    CHECK(finto_creati_adb() == 2 && finto_avvia_chiamate() == 0);
+    long fine = ora_ms() + 1000;
+    while (finto_vivi_adb() != 0 && ora_ms() < fine) dormi(1);
+    CHECK(finto_vivi_adb() == 0);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* un telefono nuovo il cui componente non parte e' un guasto, non «nessun nuovo»: CERCO */
+    mondo_tre_nome();
+    finto_scoperta_telefoni(l2, 2);
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    finto_tel_componente_fallisce(1, true);
+    c = avvia(&o);
+    long fine0 = ora_ms() + 3000;
+    while (finto_avvia_chiamate() < 1 && ora_ms() < fine0) dormi(1);
+    CHECK(finto_avvia_chiamate() >= 1);
+    CHECK(attendi_stato(c, PH_COL_CERCO, 3000));
+    CHECK(ev_conta_stato(PH_COL_NON_ABBINATO) == 0);
+    finto_tel_componente_fallisce(1, false);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000BBB") == 0);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* abbinamento di un telefono gia' noto: A (piu' recente) e B noti, B ha perso la chiave.
+     * Dopo l'abbinamento ci si collega a B e solo a lui, anche se e' noto. */
+    mondo_tre_nome();
+    finto_scoperta_telefoni(l2, 2);
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "10.0.0.2:5555", 100);
+    finto_tel_abbinato(1, false);
+    finto_abbinamento_telefono(1);
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_NON_ABBINATO, 3000));
+    CHECK(finto_creati_adb() == 0);
+    CHECK(ph_col_abbina(c, "123456", NULL) == 0);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000BBB") == 0 && a.telefono.conosciuto);
+    CHECK(finto_creati_adb() == 1); /* A mai toccato */
+    /* collegato: da qui vale la regola di sempre (solo B) */
+    finto_tel_acceso(1, false);
+    CHECK(attendi_stato(c, PH_COL_PERSO, 3000));
+    n = finto_collega_chiamate();
+    CHECK(attendi_collega(n + 2, 3000));
+    ph_col_stato(c, &a);
+    CHECK(a.stato == PH_COL_PERSO);
+    finto_tel_acceso(1, true);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* abbinamento con l'indirizzo scritto in un'altra grafia (IPv6 maiuscolo, abbreviato
+     * diversamente, tra parentesi): lo si riconosce lo stesso */
+    mondo_tre_nome();
+    finto_tel(1, "fd00::2", 5555, "SER0000BBB", "Mod-B");
+    finto_scoperta_telefoni(l2, 2);
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "[fd00::2]:5555", 100);
+    finto_tel_abbinato(1, false);
+    finto_abbinamento_telefono(1);
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_NON_ABBINATO, 3000));
+    CHECK(ph_col_abbina_a(c, "[FD00:0:0:0:0:0:0:2]", 40001, "123456", NULL) == 0);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000BBB") == 0);
+    CHECK(finto_creati_adb() == 1);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* famiglia diversa: la scoperta non mostra nulla all'indirizzo con cui si e' abbinato.
+     * Con un telefono nuovo in rete ci si collega a lui, con soli noti si torna a
+     * NON_ABBINATO: mai CERCO senza fine */
+    mondo_tre_nome();
+    finto_tel(1, "fd00::2", 5555, "SER0000BBB", "Mod-B");
+    finto_tel(2, "10.0.0.3", 5555, "SER0000CCC", "Mod-C");
+    finto_scoperta_telefoni(l2, 2);
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "[fd00::2]:5555", 100);
+    finto_tel_abbinato(1, false);
+    finto_abbinamento_telefono(1);
+    finto_abbinamento_alias("10.0.0.77");
+    c = avvia(&o);
+    CHECK(attendi_stato(c, PH_COL_NON_ABBINATO, 3000));
+    int nnab = ev_conta_stato(PH_COL_NON_ABBINATO);
+    CHECK(ph_col_abbina_a(c, "10.0.0.77", 40001, "123456", NULL) == 0);
+    fine = ora_ms() + 3000;
+    while (ev_conta_stato(PH_COL_NON_ABBINATO) == nnab && ora_ms() < fine) dormi(1);
+    CHECK(ev_conta_stato(PH_COL_NON_ABBINATO) == nnab + 1);
+    CHECK(finto_creati_adb() == 0 && finto_avvia_chiamate() == 0);
+    int l3b[] = {0, 1, 2};
+    finto_scoperta_telefoni(l3b, 3); /* ora c'e' anche C, nuovo */
+    CHECK(ph_col_riconnetti_ora(c, NULL) == 0);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    ph_col_stato(c, &a);
+    CHECK(strcmp(a.telefono.seriale, "SER0000CCC") == 0);
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* elenco dei noti illeggibile: nessun candidato, CERCO; poi leggibile e si collega */
+    mondo_tre();
+    finto_noti_illeggibili(true);
+    c = avvia(&o);
+    long fine1 = ora_ms() + 3000;
+    while (finto_noti_carichi() < 3 && ora_ms() < fine1) dormi(1);
+    CHECK(finto_noti_carichi() >= 3);
+    CHECK(finto_collega_chiamate() == 0 && finto_avvia_chiamate() == 0 && finto_creati_adb() == 0);
+    ph_col_stato(c, &a);
+    CHECK(a.stato == PH_COL_CERCO);
+    CHECK(ev_conta_stato(PH_COL_COLLEGATO) == 0 && ev_conta_stato(PH_COL_NON_ABBINATO) == 0);
+    finto_noti_illeggibili(false);
+    CHECK(attendi_stato(c, PH_COL_COLLEGATO, 3000));
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* scoperta guasta: non e' «nessun telefono nuovo», resta CERCO; poi riparata, noti = NON_ABBINATO */
+    mondo_tre();
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.0.0.1:5555", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "10.0.0.2:5555", 200);
+    finto_noti_aggiungi("SER0000CCC", "Mod-C", "10.0.0.3:5555", 100);
+    finto_scoperta_fallisce(true);
+    c = avvia(&o);
+    CHECK(attendi_scoperte(3, 3000));
+    ph_col_stato(c, &a);
+    CHECK(a.stato == PH_COL_CERCO && ev_conta_stato(PH_COL_NON_ABBINATO) == 0);
+    finto_scoperta_fallisce(false);
+    CHECK(attendi_stato(c, PH_COL_NON_ABBINATO, 3000));
+    CHECK(ph_col_chiudi(c) == 0);
+    nessun_oggetto_vivo();
+
+    /* seriale voluto troppo lungo: rifiutato, niente avviato */
+    {
+        char lungo[80];
+        memset(lungo, 'S', sizeof lungo - 1);
+        lungo[sizeof lungo - 1] = '\0';
+        PhColOpzioni ol = veloci();
+        ol.seriale_voluto = lungo;
+        mondo_tre();
+        PhErrore er = {{0}};
+        CHECK(ph_col_avvia(&ol, &er) == NULL);
+        CHECK(er.testo[0] != '\0');
+        CHECK(finto_scoperta_chiamate() == 0 && finto_noti_carichi() == 0);
+    }
+
+    /* chiusura mentre un candidato noto e' in lettura (connessione aperta, da scartare) */
+    mondo_tre_nome();
+    finto_scoperta_telefoni(l2, 2);
+    finto_scoperta_nomi(false);
+    finto_noti_aggiungi("SER0000AAA", "Mod-A", "10.9.9.9:1", 300);
+    finto_noti_aggiungi("SER0000BBB", "Mod-B", "10.9.9.9:2", 200);
+    finto_collega_ritardo_ms(150);
+    c = avvia(&o);
+    CHECK(attendi_collega(1, 3000));
+    CHECK(ph_col_chiudi(c) == 0);
+    finto_collega_ritardo_ms(0);
+    CHECK(finto_avvia_chiamate() == 0);
+    nessun_oggetto_vivo();
+}
+
 static int visti_tradotti;
 /* Tutti i motivi registrati in questa istanza devono essere passati da ph_t. */
 static void controlla_tradotti(void) {
@@ -1556,6 +1889,8 @@ int main(void) {
     prova_esito_abbinamento();
     prova_abbina_concorrente();
     prova_giro_abbinamento();
+    prova_seriale_voluto();
+    prova_telefono_nuovo();
     prova_motivi_tradotti();
     prova_silenzio_dopo_residui();
     prova_blocco_e_caduta_insieme();

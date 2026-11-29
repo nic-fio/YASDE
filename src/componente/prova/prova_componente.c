@@ -170,7 +170,7 @@ static void prova_avvio_e_chiusura(void)
     VERIFICA(strcmp(finto_servizio_lanciato(bn.adb), atteso_lancio) == 0); /* stesso percorso copiato e lanciato */
     VERIFICA(ph_componente_vivo(bn.c));
     VERIFICA(canali_aperti(bn.adb, "comandi", 1) && canali_aperti(bn.adb, "input", 1));
-    comando_uguale(bn.adb, 0, PH_MSG_SALUTO, (const uint8_t[]){0, 3}, 2);
+    comando_uguale(bn.adb, 0, PH_MSG_SALUTO, (const uint8_t[]){0, 4}, 2);
     ph_componente_chiudi(bn.c);
     bn.c = NULL;
     VERIFICA(finto_ricevuto_chiudi(bn.adb));
@@ -402,25 +402,25 @@ static void prova_input_byte(void)
     Banco bn;
     banco_pronto(&bn);
     PhErrore e;
-    VERIFICA(ph_input_tocco(bn.c, 3, 720, 1280, PH_TOCCO_MUOVI, 100, 200, 5, &e) == 0);
-    VERIFICA(ph_input_rotella(bn.c, 3, 720, 1280, 10, 20, -120, 240, &e) == 0);
-    VERIFICA(ph_input_tasto(bn.c, 3, true, 66, 0x1000, &e) == 0);
+    VERIFICA(ph_input_tocco(bn.c, 3, 720, 1280, PH_TOCCO_MUOVI, 100, 200, 5 | PH_TOCCO_DA_MOUSE, 0x1001, &e) == 0);
+    VERIFICA(ph_input_rotella(bn.c, 3, 720, 1280, 10, 20, -120, 240, 0x2000, &e) == 0);
+    VERIFICA(ph_input_tasto(bn.c, 3, true, 66, 0x1000, 28, &e) == 0);
     VERIFICA(ph_input_testo(bn.c, 3, "\xc3\xa8!", &e) == 0);
     VERIFICA(ph_input_indietro(bn.c, 3, &e) == 0);
-    VERIFICA(ph_input_tasto(bn.c, 3, false, 66, 0, &e) == 0);
+    VERIFICA(ph_input_tasto(bn.c, 3, false, 66, 0, 0, &e) == 0);
     VERIFICA(finto_attendi_input(bn.adb, 6, 3000));
     uint8_t t, b[64];
     struct {
         uint8_t tipo;
-        uint8_t corpo[24];
+        uint8_t corpo[32];
         size_t n;
     } atteso[] = {
-        {PH_MSG_TOCCO, {0, 0, 0, 3, 0x02, 0xd0, 0x05, 0x00, 1, 0, 100, 0, 200, 5}, 14},
-        {PH_MSG_ROTELLA, {0, 0, 0, 3, 0x02, 0xd0, 0x05, 0x00, 0, 10, 0, 20, 0xff, 0x88, 0x00, 0xf0}, 16},
-        {PH_MSG_TASTO, {0, 0, 0, 3, 0, 0, 0, 0, 66, 0, 0, 0x10, 0}, 13},
+        {PH_MSG_TOCCO, {0, 0, 0, 3, 0x02, 0xd0, 0x05, 0x00, 1, 0, 100, 0, 200, 0x85, 0, 0, 0x10, 0x01}, 18},
+        {PH_MSG_ROTELLA, {0, 0, 0, 3, 0x02, 0xd0, 0x05, 0x00, 0, 10, 0, 20, 0xff, 0x88, 0x00, 0xf0, 0, 0, 0x20, 0x00}, 20},
+        {PH_MSG_TASTO, {0, 0, 0, 3, 0, 0, 0, 0, 66, 0, 0, 0x10, 0, 0, 0, 0, 28}, 17},
         {PH_MSG_TESTO, {0, 0, 0, 3, 0, 3, 0xc3, 0xa8, '!'}, 9},
         {PH_MSG_INDIETRO, {0, 0, 0, 3}, 4},
-        {PH_MSG_TASTO, {0, 0, 0, 3, 1, 0, 0, 0, 66, 0, 0, 0, 0}, 13},
+        {PH_MSG_TASTO, {0, 0, 0, 3, 1, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0, 0}, 17},
     };
     for (size_t i = 0; i < 6; i++) {
         size_t n = finto_input(bn.adb, i, &t, b, sizeof b);
@@ -472,14 +472,34 @@ static void prova_input_byte(void)
     VERIFICA(ph_input_pizzico(bn.c, 3, 0, 1280, 0, 0, 1, 0, &e) == -1);
     VERIFICA(ph_input_pizzico(bn.c, 3, 720, 0, 0, 1, 0, 0, &e) == -1);
     VERIFICA(ph_input_pizzico(NULL, 3, 720, 1280, 0, 1, 1, 0, &e) == -1);
+    /* PUNTATORE (versione 4): byte esatti per MUOVE ed ESCE, bordi inclusi */
+    VERIFICA(ph_input_puntatore(bn.c, 3, 720, 1280, PH_PUNTATORE_MUOVE, 719, 1279, 0x1001, &e) == 0);
+    VERIFICA(ph_input_puntatore(bn.c, 3, 720, 1280, PH_PUNTATORE_ESCE, 5, 6, 0, &e) == 0);
+    VERIFICA(finto_attendi_input(bn.adb, 15, 3000));
+    {
+        uint8_t corpo[24];
+        const uint8_t muove[] = {0, 0, 0, 3, 0x02, 0xd0, 0x05, 0x00, 0, 0x02, 0xcf, 0x04, 0xff, 0, 0, 0x10, 0x01};
+        const uint8_t esce[] = {0, 0, 0, 3, 0x02, 0xd0, 0x05, 0x00, 1, 0, 5, 0, 6, 0, 0, 0, 0};
+        VERIFICA(finto_input(bn.adb, 13, &t, corpo, sizeof corpo) == sizeof muove);
+        VERIFICA(t == PH_MSG_PUNTATORE && memcmp(corpo, muove, sizeof muove) == 0);
+        VERIFICA(finto_input(bn.adb, 14, &t, corpo, sizeof corpo) == sizeof esce);
+        VERIFICA(t == PH_MSG_PUNTATORE && memcmp(corpo, esce, sizeof esce) == 0);
+    }
+    /* argomenti non validi: -1 e nulla spedito */
+    VERIFICA(ph_input_puntatore(bn.c, 3, 720, 1280, 2, 1, 1, 0, &e) == -1);
+    VERIFICA(ph_input_puntatore(bn.c, 3, 720, 1280, 0, 720, 1, 0, &e) == -1);
+    VERIFICA(ph_input_puntatore(bn.c, 3, 720, 1280, 0, 1, 1280, 0, &e) == -1);
+    VERIFICA(ph_input_puntatore(bn.c, 3, 0, 1280, 0, 0, 1, 0, &e) == -1);
+    VERIFICA(ph_input_puntatore(bn.c, 3, 720, 0, 1, 1, 0, 0, &e) == -1);
+    VERIFICA(ph_input_puntatore(NULL, 3, 720, 1280, 0, 1, 1, 0, &e) == -1);
     /* Segnalino: il canale input consegna in ordine, quindi qualunque cosa fosse
      * partita dalle chiamate rifiutate precederebbe il segnalino e sposterebbe il totale. */
     VERIFICA(ph_input_indietro(bn.c, 99, &e) == 0);
-    VERIFICA(finto_attendi_input(bn.adb, 14, 3000));
-    VERIFICA(finto_numero_input(bn.adb) == 14);
+    VERIFICA(finto_attendi_input(bn.adb, 16, 3000));
+    VERIFICA(finto_numero_input(bn.adb) == 16);
     {
         uint8_t corpo[8];
-        VERIFICA(finto_input(bn.adb, 13, &t, corpo, sizeof corpo) == 4);
+        VERIFICA(finto_input(bn.adb, 15, &t, corpo, sizeof corpo) == 4);
         VERIFICA(t == PH_MSG_INDIETRO && corpo[0] == 0 && corpo[1] == 0 && corpo[2] == 0 && corpo[3] == 99);
     }
     banco_fine(&bn);
@@ -504,7 +524,7 @@ static void *scrittore_input(void *p)
     for (int i = 0; i < N_EVENTI; i++) {
         PhErrore e;
         VERIFICA(ph_input_tocco(a->bn->c, (uint32_t)a->indice, 720, 1280, PH_TOCCO_MUOVI, (uint16_t)i,
-                                (uint16_t)(i ^ 0x5555), 1, &e) == 0);
+                                (uint16_t)(i ^ 0x5555), 1, 0, &e) == 0);
         if (i % 25 == 0)
             VERIFICA(ph_input_testo(a->bn->c, (uint32_t)a->indice, testo, &e) == 0);
     }
@@ -540,7 +560,7 @@ static void prova_input_concorrente(void)
         uint32_t id = ((uint32_t)corpo[0] << 24) | ((uint32_t)corpo[1] << 16) | ((uint32_t)corpo[2] << 8) | corpo[3];
         VERIFICA(id < N_THREAD);
         if (t == PH_MSG_TOCCO) {
-            VERIFICA(n == 14);
+            VERIFICA(n == 18);
             unsigned x = (unsigned)((corpo[9] << 8) | corpo[10]);
             unsigned y = (unsigned)((corpo[11] << 8) | corpo[12]);
             VERIFICA(x < N_EVENTI && y == (x ^ 0x5555u));
@@ -679,7 +699,7 @@ static void prova_caduta(void)
     VERIFICA(a.ok == -1);
     VERIFICA(ora_ms() - t0 < 3000);
     VERIFICA(!ph_componente_vivo(bn.c));
-    VERIFICA(ph_input_tocco(bn.c, 1, 640, 480, 0, 1, 1, 0, &e) == -1);
+    VERIFICA(ph_input_tocco(bn.c, 1, 640, 480, 0, 1, 1, 0, 0, &e) == -1);
     PhVideoPacchetto p;
     VERIFICA(ph_video_leggi(f, &p, 1000, &e) < 0);
     ph_video_chiudi(f, false);
@@ -839,7 +859,8 @@ static void *usa_componente(void *p)
     for (int i = 0; i < 100000; i++) {
         int r = a->tipo == 0 ? ph_video_chiave(a->f, &e)
               : a->tipo == 2 ? ph_input_pizzico(a->c, 1, 640, 480, PH_PIZZICO_CONTINUA, 10, 10, 120, &e)
-                             : ph_input_tocco(a->c, 1, 640, 480, PH_TOCCO_MUOVI, 1, 2, 0, &e);
+              : a->tipo == 3 ? ph_input_puntatore(a->c, 1, 640, 480, PH_PUNTATORE_MUOVE, 10, 10, 0, &e)
+                             : ph_input_tocco(a->c, 1, 640, 480, PH_TOCCO_MUOVI, 1, 2, 0, 0, &e);
         if (r != 0)
             return NULL; /* componente chiuso: errore e basta */
     }
@@ -861,7 +882,7 @@ static void prova_chiusura_in_parallelo(void)
         PhVideoFlusso *f = ph_video_apri(bn.c, &r, &e);
         VERIFICA(f != NULL);
         pthread_t th[4];
-        ArgUso arg[4] = {{bn.c, f, 0}, {bn.c, f, 1}, {bn.c, f, 1}, {bn.c, f, 2}};
+        ArgUso arg[4] = {{bn.c, f, 0}, {bn.c, f, 1}, {bn.c, f, 3}, {bn.c, f, 2}};
         for (int i = 0; i < 4; i++)
             VERIFICA(pthread_create(&th[i], NULL, usa_componente, &arg[i]) == 0);
         pausa_ms(1 + giro % 8);

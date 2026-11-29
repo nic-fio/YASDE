@@ -17,6 +17,10 @@ enum {
     AK_A = 29,
     AK_COMMA = 55,
     AK_PERIOD = 56,
+    AK_ALT_LEFT = 57,
+    AK_ALT_RIGHT = 58,
+    AK_SHIFT_LEFT = 59,
+    AK_SHIFT_RIGHT = 60,
     AK_TAB = 61,
     AK_SPACE = 62,
     AK_ENTER = 66,
@@ -33,6 +37,8 @@ enum {
     AK_PAGE_UP = 92,
     AK_PAGE_DOWN = 93,
     AK_ESCAPE = 111,
+    AK_CTRL_LEFT = 113,
+    AK_CTRL_RIGHT = 114,
     AK_FORWARD_DEL = 112, /* "Canc" */
     AK_MOVE_HOME = 122,
     AK_MOVE_END = 123,
@@ -106,6 +112,13 @@ unsigned ph_fa_tasto_android(guint k)
     case GDK_KEY_comma: return AK_COMMA;
     case GDK_KEY_period: return AK_PERIOD;
     case GDK_KEY_grave: return AK_GRAVE;
+    /* Versione 4: Maiusc, Ctrl e Alt sono tasti veri (giu' e su), come su un PC. */
+    case GDK_KEY_Shift_L: return AK_SHIFT_LEFT;
+    case GDK_KEY_Shift_R: return AK_SHIFT_RIGHT;
+    case GDK_KEY_Control_L: return AK_CTRL_LEFT;
+    case GDK_KEY_Control_R: return AK_CTRL_RIGHT;
+    case GDK_KEY_Alt_L: return AK_ALT_LEFT;
+    case GDK_KEY_Alt_R: return AK_ALT_RIGHT;
     default: return 0;
     }
 }
@@ -120,6 +133,79 @@ unsigned ph_fa_meta_android(GdkModifierType m)
     if ((m & GDK_CONTROL_MASK) != 0)
         r |= META_CTRL_ON;
     return r;
+}
+
+unsigned ph_fa_meta_modificatore(unsigned codice)
+{
+    switch (codice) {
+    case AK_SHIFT_LEFT:
+    case AK_SHIFT_RIGHT:
+        return META_SHIFT_ON;
+    case AK_ALT_LEFT:
+    case AK_ALT_RIGHT:
+        return META_ALT_ON;
+    case AK_CTRL_LEFT:
+    case AK_CTRL_RIGHT:
+        return META_CTRL_ON;
+    default:
+        return 0;
+    }
+}
+
+unsigned ph_fa_scancode(guint keycode)
+{
+    /* GDK (X11 e Wayland) da' il codice evdev piu' 8. */
+    return keycode >= 8 ? keycode - 8 : 0;
+}
+
+/* Tastiera US, codici Linux KEY_*: il carattere senza e con Maiusc. Solo lettere e
+ * cifre: gli altri caratteri restano testo. */
+static const struct {
+    unsigned scancode;
+    char senza, con;
+} TAB_US[] = {
+    {2, '1', '!'}, {3, '2', '@'}, {4, '3', '#'}, {5, '4', '$'}, {6, '5', '%'},
+    {7, '6', '^'}, {8, '7', '&'}, {9, '8', '*'}, {10, '9', '('}, {11, '0', ')'},
+    {16, 'q', 'Q'}, {17, 'w', 'W'}, {18, 'e', 'E'}, {19, 'r', 'R'}, {20, 't', 'T'},
+    {21, 'y', 'Y'}, {22, 'u', 'U'}, {23, 'i', 'I'}, {24, 'o', 'O'}, {25, 'p', 'P'},
+    {30, 'a', 'A'}, {31, 's', 'S'}, {32, 'd', 'D'}, {33, 'f', 'F'}, {34, 'g', 'G'},
+    {35, 'h', 'H'}, {36, 'j', 'J'}, {37, 'k', 'K'}, {38, 'l', 'L'},
+    {44, 'z', 'Z'}, {45, 'x', 'X'}, {46, 'c', 'C'}, {47, 'v', 'V'}, {48, 'b', 'B'},
+    {49, 'n', 'N'}, {50, 'm', 'M'},
+};
+
+gunichar ph_fa_carattere_us(unsigned scancode, bool maiusc)
+{
+    for (size_t i = 0; i < sizeof TAB_US / sizeof TAB_US[0]; i++)
+        if (TAB_US[i].scancode == scancode)
+            return (gunichar)(unsigned char)(maiusc ? TAB_US[i].con : TAB_US[i].senza);
+    return 0;
+}
+
+bool ph_fa_tasto_posizionale(guint keycode, guint keyval, GdkModifierType m, unsigned *android,
+                             unsigned *scancode)
+{
+    /* Con Ctrl, Alt o Super le scorciatoie hanno gia' il loro percorso (codice tasto). */
+    if ((m & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK | GDK_META_MASK)) != 0)
+        return false;
+    unsigned sc = ph_fa_scancode(keycode);
+    if (sc == 0)
+        return false;
+    gunichar us = ph_fa_carattere_us(sc, (m & GDK_SHIFT_MASK) != 0);
+    if (us == 0 || gdk_keyval_to_unicode(keyval) != us)
+        return false; /* altra tastiera, Blocco maiuscole, tasto morto: resta testo */
+    gunichar base = ph_fa_carattere_us(sc, false);
+    *android = base >= '0' && base <= '9' ? AK_0 + (unsigned)(base - '0') : AK_A + (unsigned)(base - 'a');
+    *scancode = sc;
+    return true;
+}
+
+bool ph_fa_da_mouse(unsigned bottone_gdk, int sorgente, bool evento_tocco)
+{
+    /* Touchscreen e penna restano un dito (un tocco senza pulsante ha il pulsante 0). */
+    if (evento_tocco || bottone_gdk == 0 || sorgente == GDK_SOURCE_TOUCHSCREEN || sorgente == GDK_SOURCE_PEN)
+        return false;
+    return true;
 }
 
 bool ph_fa_tasto_e_testo(guint keyval, GdkModifierType m)
