@@ -107,7 +107,7 @@ S8 = p("You can pair more than one phone with YASDE, for example your own and a 
     "The menu lists the paired phones by the name the phone gives itself, with a check mark on the one that is connected. If two phones have the same name, the second is shown with “ (2)” after it, the third with “ (3)”. "
     "Under the list there is " + ui("Connect another phone") + ".",
     "At every start YASDE connects to the phone it used most recently.",
-]) + note("the menu never shows serial numbers or network addresses.", "Names only.")
+]) + shot("phone-menu.png", "«FIG» — The phone menu, open in the title bar") + note("the menu never shows serial numbers or network addresses.", "Names only.")
 
 S9 = steps([
     "Open the phone menu and click the name of the other phone. If it is the phone that is already connected, nothing happens.",
@@ -122,7 +122,7 @@ S10 = p("To add a phone that is not paired yet without leaving YASDE:", lead=Tru
     "If it finds more than one new phone it uses the first and says so.",
     "Pair the new phone with its six-digit code as in " + rif("Pairing step by step") + ". When the pairing is done YASDE connects to that phone and shows its desktop. From then on it appears in the menu.",
     "If you change your mind, click " + ui("Cancel") + ": YASDE goes back to the phone you were using before (and, if there was none, starts as usual).",
-]) + note(ui("Cancel") + " is on the screen only in this mode, and it works while YASDE is looking for the new phone and while the pairing code is being asked. After the click the buttons are off for a moment, until YASDE has gone back.", "Cancel.")
+]) + shot("connect-another.png", "«FIG» — The connection screen in the Connect another phone mode, with the Cancel button") + note(ui("Cancel") + " is on the screen only in this mode, and it works while YASDE is looking for the new phone and while the pairing code is being asked. After the click the buttons are off for a moment, until YASDE has gone back.", "Cancel.")
 
 CHAPTER = ("Connecting the phone", [
     ("Before you start", S1),

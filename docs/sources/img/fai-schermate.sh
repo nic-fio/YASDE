@@ -7,6 +7,7 @@
 # Uso:  docs/sources/img/fai-schermate.sh [nome ...]      (senza nomi: tutte)
 #   nomi: connect connect-search launcher window windows-snapped volume notifications
 #         phone-popup transfer transfer-list widgets window-menu decoding-warning desktop-widgets
+#         phone-menu connect-another
 # Ogni schermata del desktop parte dalla disposizione "vetrina" (undici widget, primo passo);
 # desktop-widgets e' il desktop senza altro. Il vecchio "desktop" (tre widget predefiniti) non c'e' piu'.
 # Prima va compilato "veloce" sul server (strumenti/prova.sh veloce): i demo si
@@ -94,20 +95,22 @@ fai() {
     case "$1" in
     connect)   foto connect 4 demo-connessione --stato non-abbinato ;;
     connect-search) foto connect-search 3 demo-connessione --stato cerca-nuovo ;;
-    transfer-list) foto transfer-list 11 demo-ossatura --app-note \
+    transfer-list) foto transfer-list 11 demo-ossatura --app-note --telefoni-finti \
                    --passi "vetrina,invia:holiday-photos.zip,clic:tip=Send files to the phone (PC to phone)" ;;
-    launcher)  foto launcher 10 demo-ossatura --app-note --passi "vetrina,clic:tip=App launcher" ;;
-    window)    foto window 10 demo-ossatura --app-note --passi "vetrina,app:com.google.android.keep" ;;
-    windows-snapped) foto windows-snapped 11 demo-ossatura --app-note \
+    launcher)  foto launcher 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,clic:tip=App launcher" ;;
+    window)    foto window 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,app:com.google.android.keep" ;;
+    windows-snapped) foto windows-snapped 11 demo-ossatura --app-note --telefoni-finti \
                    --passi "vetrina,app:com.google.android.keep,app:com.android.chrome,hook:aggancia-sinistra:0,hook:aggancia-destra:1" ;;
-    volume)    foto volume 10 demo-ossatura --app-note --passi "vetrina,clic:$SIS#0" ;;
-    phone-popup) foto phone-popup 10 demo-ossatura --app-note --passi "vetrina,clic:$SIS#1" ;;
-    notifications) foto notifications 10 demo-ossatura --app-note --passi "vetrina,clic:$SIS#2" ;;
-    transfer)  foto transfer 10 demo-ossatura --app-note --passi "vetrina,clic:tip=Send files to the phone (PC to phone)" ;;
-    desktop-widgets) foto desktop-widgets 9 demo-ossatura --app-note --passi "vetrina" ;;
-    widgets)   foto widgets 10 demo-ossatura --app-note --passi "vetrina,destro:600:645,clic:testo=Add widget…" ;;
-    window-menu) foto window-menu 11 demo-ossatura --app-note --passi "vetrina,app:com.google.android.keep,clic:css=ph-finestra-app-puls#3" ;;
-    decoding-warning) foto decoding-warning 10 demo-ossatura --app-note --passi "vetrina,decodifica-sw" ;;
+    volume)    foto volume 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,clic:$SIS#0" ;;
+    phone-popup) foto phone-popup 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,clic:$SIS#1" ;;
+    notifications) foto notifications 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,clic:$SIS#2" ;;
+    transfer)  foto transfer 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,clic:tip=Send files to the phone (PC to phone)" ;;
+    desktop-widgets) foto desktop-widgets 9 demo-ossatura --app-note --telefoni-finti --passi "vetrina" ;;
+    widgets)   foto widgets 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,destro:600:645,clic:testo=Add widget…" ;;
+    window-menu) foto window-menu 11 demo-ossatura --app-note --telefoni-finti --passi "vetrina,app:com.google.android.keep,clic:css=ph-finestra-app-puls#3" ;;
+    phone-menu) foto phone-menu 8 demo-ossatura --app-note --telefoni-finti --passi "vetrina,menu-telefoni" ;;
+    connect-another) foto connect-another 4 demo-connessione --stato cerca-nuovo --altro ;;
+    decoding-warning) foto decoding-warning 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,decodifica-sw" ;;
     *) echo "schermata sconosciuta: $1"; return 1 ;;
     esac
 }
@@ -115,7 +118,7 @@ fai() {
 prepara_icone
 scarica demo-ossatura ossatura/demo-ossatura
 scarica demo-connessione connessione/demo-connessione
-TUTTE="connect connect-search launcher window windows-snapped volume notifications phone-popup transfer transfer-list widgets window-menu decoding-warning desktop-widgets"
+TUTTE="connect connect-search launcher window windows-snapped volume notifications phone-popup transfer transfer-list widgets window-menu decoding-warning desktop-widgets phone-menu connect-another"
 for n in ${*:-$TUTTE}; do fai "$n"; done
 
 # Copie ottimizzate: stesso nome, in docs/sources/img/ (le grezze restano nella cache).

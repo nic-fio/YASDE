@@ -35,7 +35,7 @@ TIPI = {".png": "image/png", ".webp": "image/webp"}
 IMMAGINI = {}
 # Le schermate si incorporano come WebP (qualita' 84): stesse dimensioni, un quarto del peso del PNG dei manuali.
 for _n in ("desktop-widgets.png", "window.png", "widgets.png", "launcher.png", "windows-snapped.png",
-           "window-menu.png", "notifications.png", "phone-popup.png", "transfer.png"):
+           "window-menu.png", "notifications.png", "phone-popup.png", "transfer.png", "phone-menu.png", "connect-another.png"):
     IMMAGINI[_n] = IMG / _n
 QUALITA_WEBP = 84
 
@@ -92,7 +92,7 @@ def versione():
     m = re.search(r"^project\([^)]*version:\s*'([^']+)'", f.read_text(encoding="utf-8"), re.M | re.S)
     if not m:
         fine("versione non trovata in " + str(f))
-    # meson dice 2.3.0; il prodotto e i nomi dei file usano «2.3»
+    # meson dice 2.4.0; il prodotto e i nomi dei file usano «2.4»
     return ".".join(m.group(1).split(".")[:2])
 
 

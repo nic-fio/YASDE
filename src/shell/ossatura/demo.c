@@ -16,7 +16,9 @@
  * finestra_app_demo.h; invia:<nome> (accoda l'invio di un file vuoto da 40 MB, tolto all'uscita);
  * decodifica-sw (l'avviso «decodifica col processore»); vetrina (la disposizione fissa
  * di undici widget con dati finti, per desktop-widgets.png: src/shell/desktop/demo_vetrina.c);
- * destro:X:Y (clic destro nel punto, coordinate della
+ * menu-telefoni (apre il menu dei telefoni della barra del titolo; serve --telefoni-finti,
+ * che lo mette con due telefoni inventati, «Phone A» attivo e «Phone B», e senza nessun effetto
+ * alla scelta: solo per le schermate); destro:X:Y (clic destro nel punto, coordinate della
  * finestra, per i menu); notifica; chiudi (chiude il popup); elenca (stampa i
  * pulsanti su stderr, per scegliere i selettori). */
 #include <stdio.h>
@@ -109,6 +111,34 @@ static void chiudi(Demo *d)
 
 
 /* ---- Passi per le schermate del manuale --------------------------------- */
+/* Menu dei telefoni finto (--telefoni-finti): solo per le schermate, nessun effetto alla scelta. */
+static void finto_menu_elenca(void *utente, PhMenuTelefoni *m)
+{
+    (void)utente;
+    memset(m, 0, sizeof *m);
+    g_strlcpy(m->voci[0].etichetta, "Phone A", sizeof m->voci[0].etichetta);
+    m->voci[0].attivo = true;
+    m->voci[0].indice = 0;
+    g_strlcpy(m->voci[1].etichetta, "Phone B", sizeof m->voci[1].etichetta);
+    m->voci[1].indice = 1;
+    m->n = 2;
+    m->altro_attiva = true;
+}
+static void finto_menu_scegli(void *utente, size_t indice) { (void)utente; (void)indice; }
+static void finto_menu_altro(void *utente) { (void)utente; }
+
+static GtkWidget *cerca_menu_visibile(GtkWidget *w)
+{
+    for (GtkWidget *c = w; c != NULL; c = gtk_widget_get_next_sibling(c)) {
+        if (GTK_IS_MENU_BUTTON(c) && gtk_widget_get_mapped(c))
+            return c;
+        GtkWidget *r = cerca_menu_visibile(gtk_widget_get_first_child(c));
+        if (r != NULL)
+            return r;
+    }
+    return NULL;
+}
+
 static GtkWidget *cerca_pulsante(GtkWidget *w, const char *tipo, const char *val, int *n)
 {
     for (GtkWidget *c = w; c != NULL; c = gtk_widget_get_next_sibling(c)) {
@@ -196,6 +226,14 @@ static gboolean passo(gpointer p)
     } else if (strcmp(st, "vetrina") == 0) {
         ph_demo_vetrina(d->sh);
 #endif
+    } else if (strcmp(st, "menu-telefoni") == 0) {
+        GtkWidget *mb = cerca_menu_visibile(GTK_WIDGET(d->win));
+        if (mb == NULL) {
+            fprintf(stderr, "passo: menu dei telefoni non trovato\n");
+            d->errori++;
+        } else {
+            gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
+        }
     } else if (strcmp(st, "chiudi") == 0) {
         ph_shell_popup_chiudi(d->sh);
     } else if (strncmp(st, "destro:", 7) == 0) {
@@ -361,7 +399,7 @@ int main(int argc, char **argv)
     int larg = 0, alt = 0, prova_ms = -1;
     bool comandi = false, dmabuf = false;
     const char *mostra = NULL;
-    bool apri_app = false, app_neutra = false, app_note = false;
+    bool apri_app = false, app_neutra = false, app_note = false, telefoni_finti = false;
     char **passi = NULL;
     int chiudi_dopo = 0;
     for (int i = 1; i < argc; i++) {
@@ -381,6 +419,8 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--app-note") == 0) {
             app_neutra = true;
             app_note = true;
+        } else if (strcmp(argv[i], "--telefoni-finti") == 0) {
+            telefoni_finti = true;
         } else if (strcmp(argv[i], "--passi") == 0 && i + 1 < argc) {
             passi = g_strsplit(argv[++i], ",", -1);
         } else if (strcmp(argv[i], "--chiudi-dopo") == 0 && i + 1 < argc) {
@@ -390,7 +430,7 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--prova") == 0 && i + 1 < argc) {
             prova_ms = atoi(argv[++i]);
         } else {
-            fprintf(stderr, "uso: %s [--misura LxA] [--comandi] [--dmabuf] [--mostra blocco|persa|intero] [--apri-app] [--app-neutra] [--app-note] [--passi P,P,...] [--chiudi-dopo S] [--prova MS]\n", argv[0]);
+            fprintf(stderr, "uso: %s [--misura LxA] [--comandi] [--dmabuf] [--mostra blocco|persa|intero] [--apri-app] [--app-neutra] [--app-note] [--telefoni-finti] [--passi P,P,...] [--chiudi-dopo S] [--prova MS]\n", argv[0]);
             return 2;
         }
     }
@@ -421,6 +461,10 @@ int main(int argc, char **argv)
         gtk_window_set_default_size(d.win, larg, alt);
     d.ciclo = g_main_loop_new(NULL, FALSE);
     g_signal_connect(d.win, "close-request", G_CALLBACK(su_chiusura), &d);
+    if (telefoni_finti) {
+        PhFinestraMenu fm = {finto_menu_elenca, finto_menu_scegli, finto_menu_altro, NULL};
+        ph_finestra_imposta_menu(d.win, &fm);
+    }
     GtkEventController *k = gtk_event_controller_key_new();
     g_signal_connect(k, "key-pressed", G_CALLBACK(su_tasto), &d);
     gtk_widget_add_controller(GTK_WIDGET(d.win), k);

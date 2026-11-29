@@ -274,6 +274,9 @@ static GtkWidget *menu_pulsante_nuovo(Finestra *f, bool striscia)
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_add_css_class(pop, "ph-ossatura-menu");
     gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
+    /* Il pulsante sta al bordo sinistro della finestra: il menu si allinea al suo lato sinistro, altrimenti,
+     * centrato sul pulsante, uscirebbe per meta' dalla finestra (visto nelle schermate: voci tagliate). */
+    gtk_widget_set_halign(pop, GTK_ALIGN_START);
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gtk_widget_add_css_class(box, "ph-vetro-scuro"); /* le variabili --ph-* valgono anche fuori dalla shell */
     gtk_widget_add_css_class(box, "ph-menu");
