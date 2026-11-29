@@ -192,21 +192,31 @@ public final class ProvaGesti {
         g = new Gesti();
         controlla(!g.hoverAperto(), "nessun passaggio all'inizio");
         r = g.puntatore(A, false, 10, 20, 0x1, 100);
-        controlla(d(r, A, B).equals("[entra@A]") && r.get(0).x == 10 && r.get(0).y == 20 && r.get(0).meta == 1 && g.hoverAperto(),
-                "primo muove: HOVER_ENTER con punto e modificatori");
+        controlla(d(r, A, B).equals("[entra@A, hmuovi@A]") && r.get(0).x == 10 && r.get(0).y == 20 && r.get(0).meta == 1 && g.hoverAperto()
+                && r.get(1).x == 10 && r.get(1).y == 20 && r.get(1).meta == 1 && r.get(1).tempo >= r.get(0).tempo,
+                "primo muove: HOVER_ENTER seguito subito da HOVER_MOVE, stesso punto e modificatori");
         r = g.puntatore(A, false, 11, 21, 0, 110);
         controlla(d(r, A, B).equals("[hmuovi@A]") && r.get(0).x == 11, "muove successivo sulla stessa sessione: HOVER_MOVE");
         r = g.puntatore(A, true, 0, 0, 0, 120);
         controlla(d(r, A, B).equals("[esce@A]") && r.get(0).x == 11 && r.get(0).y == 21 && !g.hoverAperto(),
                 "esce: HOVER_EXIT all'ultimo punto, passaggio chiuso");
         controlla(g.puntatore(A, true, 0, 0, 0, 130).isEmpty(), "esce senza passaggio aperto: niente");
-        controlla(d(g.puntatore(A, false, 1, 1, 0, 140), A, B).equals("[entra@A]"), "dopo un esce, il muove successivo e' di nuovo HOVER_ENTER");
+        controlla(d(g.puntatore(A, false, 1, 1, 0, 140), A, B).equals("[entra@A, hmuovi@A]"), "dopo un esce, il muove successivo riapre: ENTER e MOVE");
         // cambio di sessione
         g = new Gesti();
         g.puntatore(A, false, 10, 20, 0, 100);
-        controlla(d(g.puntatore(B, false, 3, 4, 0, 110), A, B).equals("[esce@A, entra@B]"), "muove da un'altra sessione: esce dalla vecchia, entra nella nuova");
+        controlla(d(g.puntatore(B, false, 3, 4, 0, 110), A, B).equals("[esce@A, entra@B, hmuovi@B]"), "muove da un'altra sessione: esce dalla vecchia, entra nella nuova (ENTER + MOVE)");
         controlla(g.puntatore(A, true, 0, 0, 0, 120).isEmpty() && g.hoverAperto(), "esce di A quando il passaggio e' di B: niente, B resta");
         controlla(d(g.puntatore(B, true, 0, 0, 0, 130), A, B).equals("[esce@B]"), "esce di B chiude il passaggio di B");
+        // clic, muove, clic: tra i due DOWN ENTER, MOVE, EXIT in quest'ordine (Chrome vede il passaggio)
+        g = new Gesti();
+        List<String> seq = new ArrayList<String>();
+        for (Gesti.Cmd c : g.tocco(A, 0, 5, 5, 0x81, 100)) seq.add("t" + c.tipo);
+        for (Gesti.Cmd c : g.tocco(A, 2, 5, 5, 0, 110)) seq.add("t" + c.tipo);
+        for (Gesti.Cmd c : g.puntatore(A, false, 5, 5, 0, 120)) seq.add("h" + c.tipo);
+        for (Gesti.Cmd c : g.tocco(A, 0, 5, 5, 0x81, 130)) seq.add("t" + c.tipo);
+        controlla(seq.toString().equals("[t0, t2, h" + Gesti.HOVER_ENTRA + ", h" + Gesti.HOVER_MUOVI + ", t" + Gesti.HOVER_ESCE + ", t0]"),
+                "clic, muove, clic: tra i due DOWN ci sono ENTER, MOVE, EXIT");
         // scarto con tocco o pizzico aperto
         g = new Gesti();
         g.tocco(A, 0, 5, 5, 1, 100);

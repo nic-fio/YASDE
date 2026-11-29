@@ -160,7 +160,10 @@ final class Gesti {
         hoverX = x;
         hoverY = y;
         hoverMeta = meta;
-        out.add(new Cmd(nuovo ? HOVER_ENTRA : HOVER_MUOVI, s, ora, ora, x, y, DITO, meta, null));
+        // Chrome conta solo gli HOVER_MOVE e ignora ENTER/EXIT: come un mouse vero, l'apertura del passaggio
+        // e' ENTER seguito SUBITO da un MOVE nello stesso punto (stessi modificatori, tempo non anteriore).
+        if (nuovo) out.add(new Cmd(HOVER_ENTRA, s, ora, ora, x, y, DITO, meta, null));
+        out.add(new Cmd(HOVER_MUOVI, s, ora, ora, x, y, DITO, meta, null));
         return out;
     }
 

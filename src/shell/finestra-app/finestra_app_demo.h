@@ -14,11 +14,13 @@ typedef struct {
     int azione;         /* PH_SRV_TOCCO_* */
     unsigned pulsanti;  /* bit di TOCCO: 1 sinistro, 2 destro, 4 centrale, 0x80 = da un mouse */
     unsigned meta;      /* KeyEvent.META_* mandato con il tocco */
+    unsigned seq;       /* ordine di partenza, comune a tocchi e movimenti */
 } PhFaDemoTocco;
 /* Un movimento senza pulsanti mandato alla superficie. */
 typedef struct {
     int azione;         /* PH_SRV_PUNTATORE_* */
     unsigned meta;
+    unsigned seq;       /* come PhFaDemoTocco.seq */
 } PhFaDemoPuntatore;
 /* Un tasto o un testo mandato alla superficie. */
 typedef struct {

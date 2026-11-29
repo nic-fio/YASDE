@@ -1178,6 +1178,7 @@ static void prova_mouse(Demo *d)
         enum { PM = PH_SRV_PUNTATORE_MUOVE, PE = PH_SRV_PUNTATORE_ESCE };
         MOUSE0("contenuto", "giu", BTN_SX); /* la finestra 0 e' l'attiva */
         MOUSE0("contenuto", "su", 0);
+        MOUSE0("contenuto", "esci", 0); /* il rilascio ha aperto un passaggio: si chiude */
         ph_finestra_app_demo_input_azzera(d->sh);
         MOUSE("contenuto", "passa", 0);
         controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 1 && p[0].azione == PM,
@@ -1214,6 +1215,55 @@ static void prova_mouse(Demo *d)
         MOUSE("contenuto", "esci", 0);
         controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 2 && p[1].azione == PE,
                   "puntatore: uscita dalla shell = ESCE");
+    }
+
+    /* Dopo ogni gesto del mouse un MUOVE nel punto del rilascio, subito dopo il SU, senza movimento del mouse:
+     * tra due clic nello stesso punto c'e' sempre un passaggio. */
+    {
+        PhFaDemoTocco t[PH_FA_DEMO_TOCCHI_MAX];
+        PhFaDemoPuntatore p[PH_FA_DEMO_TOCCHI_MAX];
+        enum { PM = PH_SRV_PUNTATORE_MUOVE };
+        MOUSE("contenuto", "esci", 0); /* nessun passaggio aperto */
+        /* clic, nessun movimento, secondo clic */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "giu", BTN_SX);
+        MOUSE("contenuto", "su", 0);
+        MOUSE("contenuto", "giu", BTN_SX);
+        MOUSE("contenuto", "su", 0);
+        unsigned nt = ph_finestra_app_demo_tocchi(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        unsigned np = ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(nt == 4 && np >= 3 && p[0].azione == PM && p[0].seq > t[1].seq && p[0].seq < t[2].seq,
+                  "gesto del mouse: tra due clic c'e' un MUOVE, dopo il SU del primo e prima del secondo GIU");
+        controllo(p[np - 1].azione == PM && p[np - 1].seq > t[3].seq, "gesto del mouse: anche dopo l'ultimo SU");
+        /* rilascio fuori dal contenuto (sul titolo): nessun MUOVE */
+        MOUSE("contenuto", "esci", 0);
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "giu", BTN_SX);
+        MOUSE("titolo", "su", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 0,
+                  "gesto del mouse: rilascio fuori dal contenuto, nessun MUOVE");
+        /* gesto da dito: nessun MUOVE */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "giu-dito", BTN_SX);
+        MOUSE("contenuto", "su", 0);
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 0,
+                  "gesto del dito: nessun MUOVE");
+        /* annullamento con il puntatore ancora sul contenuto: MUOVE dopo l'ANNULLA; senza punto noto, nulla */
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "giu", BTN_SX);
+        MOUSE("contenuto", "annulla-qui", 0);
+        nt = ph_finestra_app_demo_tocchi(d->sh, t, PH_FA_DEMO_TOCCHI_MAX);
+        np = ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX);
+        controllo(nt == 2 && t[1].azione == PH_SRV_TOCCO_ANNULLA && np == 1 && p[0].azione == PM &&
+                      p[0].seq > t[1].seq,
+                  "gesto annullato: MUOVE dopo l'ANNULLA se il puntatore e' ancora sul contenuto");
+        MOUSE("contenuto", "esci", 0);
+        ph_finestra_app_demo_input_azzera(d->sh);
+        MOUSE("contenuto", "giu", BTN_SX);
+        MOUSE("contenuto", "annulla", 0); /* nessun punto noto del puntatore */
+        controllo(ph_finestra_app_demo_puntatori(d->sh, p, PH_FA_DEMO_TOCCHI_MAX) == 0,
+                  "gesto annullato senza punto noto: nessun MUOVE");
+        MOUSE("contenuto", "esci", 0);
     }
 
     /* Tasti: posizione fisica, modificatori come tasti, lettere come tasti, testo per gli altri casi. */

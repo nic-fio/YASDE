@@ -135,6 +135,7 @@ struct App {
     unsigned n_tocchi_log;
     PhFaDemoPuntatore punt_log[PH_FA_DEMO_TOCCHI_MAX];
     unsigned n_punt_log;
+    unsigned seq_log; /* numera tocchi e movimenti nell'ordine in cui partono (prove) */
     PhFaDemoTasto tasti_log[PH_FA_DEMO_TOCCHI_MAX];
     unsigned n_tasti_log;
 #endif
@@ -535,6 +536,7 @@ static void ruota(App *a, Fin *f);
 static void scatta(App *a, Fin *f, bool solo_appunti);
 static void pizzico_chiudi(App *a);
 static void puntatore_esci(App *a);
+static void puntatore_passa(App *a, double x, double y);
 
 static void pulsante_premuto(GtkButton *b, gpointer dati)
 {
@@ -661,7 +663,7 @@ static void manda_tocco(Fin *f, int vw, int vh, int azione, int x, int y, unsign
 #ifdef PH_FINESTRA_APP_DEMO
     App *a = f->app;
     if (a->n_tocchi_log < PH_FA_DEMO_TOCCHI_MAX)
-        a->tocchi_log[a->n_tocchi_log++] = (PhFaDemoTocco){azione, pulsanti, f->app->meta};
+        a->tocchi_log[a->n_tocchi_log++] = (PhFaDemoTocco){azione, pulsanti, f->app->meta, a->seq_log++};
 #endif
     ph_superficie_tocco(f->sup, vw, vh, azione, x, y, pulsanti, f->app->meta);
 }
@@ -692,7 +694,7 @@ static void manda_puntatore(Fin *f, int vw, int vh, int azione, int x, int y, un
 #ifdef PH_FINESTRA_APP_DEMO
     App *a = f->app;
     if (a->n_punt_log < PH_FA_DEMO_TOCCHI_MAX)
-        a->punt_log[a->n_punt_log++] = (PhFaDemoPuntatore){azione, meta};
+        a->punt_log[a->n_punt_log++] = (PhFaDemoPuntatore){azione, meta, a->seq_log++};
 #endif
     ph_superficie_puntatore(f->sup, vw, vh, azione, x, y, meta);
 }
@@ -1127,10 +1129,16 @@ static void gesto_fine_punto(App *a, double x, double y)
         if (f == NULL)
             return;
         int vw, vh, vx, vy;
+        bool mouse = (a->tocco_pulsanti & PH_SRV_TOCCO_DA_MOUSE) != 0;
         if (punto_tocco(a, x, y, &vw, &vh, &vx, &vy))
             manda_tocco(f, vw, vh, PH_SRV_TOCCO_SU, vx, vy, 0);
         else /* misura sparita: il tocco si chiude comunque */
             manda_tocco(f, a->tocco_vw, a->tocco_vh, PH_SRV_TOCCO_ANNULLA, a->tocco_x, a->tocco_y, 0);
+        /* Dopo ogni gesto del mouse un MUOVE nel punto del rilascio, SUBITO (dopo il SU), senza aspettare
+         * che il mouse si sposti: tra due clic nello stesso punto una pagina di desktop remoto deve vedere
+         * un passaggio. puntatore_passa controlla da se' contenuto, immagine e pausa. Mai per il dito. */
+        if (mouse)
+            puntatore_passa(a, x, y);
     }
 }
 
@@ -1157,6 +1165,10 @@ static void gesto_annulla_tutto(App *a)
         Fin *f = trova_fin(a, a->gesto_fin);
         if (f != NULL)
             manda_tocco(f, a->tocco_vw, a->tocco_vh, PH_SRV_TOCCO_ANNULLA, a->tocco_x, a->tocco_y, 0);
+        /* Come al rilascio: dopo un gesto del mouse un MUOVE, se il puntatore e' ancora sul contenuto
+         * (ultimo punto noto del puntatore). */
+        if ((a->tocco_pulsanti & PH_SRV_TOCCO_DA_MOUSE) != 0 && a->ult_valido)
+            puntatore_passa(a, a->ult_x, a->ult_y);
     }
 }
 
@@ -3146,6 +3158,14 @@ bool ph_finestra_app_demo_mouse(PhShell *sh, unsigned indice, const char *zona, 
         f->demo_banda = strcmp(azione, "banda-si") == 0;
     } else if (strcmp(azione, "in-pausa-si") == 0 || strcmp(azione, "in-pausa-no") == 0) {
         f->in_pausa = strcmp(azione, "in-pausa-si") == 0; /* solo la bandiera, senza fermare il flusso */
+    } else if (strcmp(azione, "annulla-qui") == 0) {
+        /* Come "annulla", ma il puntatore e' ancora in questo punto (ultimo punto noto, come lo darebbe GTK). */
+        bool prima = a->ult_valido;
+        a->ult_x = x;
+        a->ult_y = y;
+        a->ult_valido = true;
+        gesto_annulla_tutto(a);
+        a->ult_valido = prima;
     } else if (strcmp(azione, "muovi") == 0) {
         gesto_aggiorna_punto(a, x + 3.0, y + 2.0);
     } else if (strcmp(azione, "su") == 0) {
