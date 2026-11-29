@@ -51,7 +51,7 @@ S3 = p("Types by range. Direction: PC→T is a request or command from the PC to
         [c("0x53"), c("TESTO"), "PC→T", c("u32") + " id, " + c("stringa") + " text to insert"],
         [c("0x54"), c("INDIETRO"), "PC→T", c("u32") + " id: the Back key (down and up)"],
         [c("0x55"), c("PIZZICO"), "PC→T", c("u32") + " id, " + c("u16") + " width, " + c("u16") + " height, " + c("u8") + " phase (0 start, 1 continue, 2 end, 3 cancel), " + c("u16") + " x, " + c("u16") + " y, " + c("i16") + " step (120ths of a notch, positive = zoom in, −1200..1200)"],
-        [c("0x56"), c("PUNTATORE"), "PC→T", c("u32") + " id, " + c("u16") + " width, " + c("u16") + " height, " + c("u8") + " action (0 move, 1 exit), " + c("u16") + " x, " + c("u16") + " y, " + c("u32") + " modifiers (version 4): the mouse moves over the content with no button pressed, or leaves it. A “move” may be dropped by the PC when the queue is full; an “exit” never"],
+        [c("0x56"), c("PUNTATORE"), "PC→T", c("u32") + " id, " + c("u16") + " width, " + c("u16") + " height, " + c("u8") + " action (0 move, 1 exit), " + c("u16") + " x, " + c("u16") + " y, " + c("u32") + " modifiers (version 4): the mouse moves over the content with no button pressed, or leaves it. The phone turns the first “move” of a hover into enter plus move at the same point; the PC also sends a “move” right after every mouse gesture (chapter 10). A “move” may be dropped by the PC when the queue is full; an “exit” never"],
         "Clipboard (0x58–0x5a), on " + c("appunti"),
         [c("0x58"), c("APPUNTI_TESTO"), "T→PC", "the text just copied on the phone"],
         [c("0x59"), c("APPUNTI_IMPOSTA"), "PC→T", "the text to put in the phone's clipboard"],
