@@ -8,6 +8,7 @@ S1 = p("The first connection is done once for each phone, without a cable, in a 
        + " switch. After that the phone connects by itself every time.", lead=True) + ul([
     "The phone: Android 14 or later, charged and unlocked.",
     "The PC and the phone on the same Wi-Fi network (not a guest network that keeps devices apart, and not mobile data).",
+    "Accessibility services turned off on the phone, so that the mouse works in web pages (" + rif("Mouse and touchpad") + ").",
     "YASDE running: at the first start it shows the " + ui("Connect your phone") + " screen by itself.",
 ]) + table(["Step", "On the phone"], [
     ["Unlock Developer options", "Open " + ui("Settings") + " › About phone and tap " + ui("Build number")
