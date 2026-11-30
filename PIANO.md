@@ -347,3 +347,107 @@ Protocollo alla versione 4; i contratti (`docs/protocollo.md`, header) li scrive
 - **Menu dei telefoni, prova dal vivo (29 nov 2026, committente, con la 2.4):** «La connessione ad altri telefoni sembra funzionare (anche se non ho un secondo telefono)». Visto dal vivo: il menu e la scheda «Connect another phone». Mai provato dal vivo: l'abbinamento e il passaggio tra due telefoni veri (resta provato solo con il telefono finto).
 - **Consegna della 2.4 (29 nov 2026):** schermate rifatte con il pulsante del menu nella barra del titolo, più `phone-menu` e `connect-another`, approvate dal committente («schermate ok»). Facendole è emerso che il menu dei telefoni si apriva centrato sul pulsante e usciva dal bordo sinistro: corretto (allineato al lato sinistro), approvato dal revisore, AppImage ricostruita. Sito aggiornato alla 2.4.
 - **Consegnata (29 nov 2026):** release `v2.4` su GitHub (AppImage, archivio dei sorgenti di terze parti, impronte) e sito pubblicato alla 2.4, verificato online (versione, collegamenti di scaricamento, pagine). AppImage definitiva anche nella home del committente.
+
+## 11. Temi da file (29 nov 2026, proposto dal committente) — approvato dal committente il 29 nov, in corso
+
+### 11.1 Obiettivo
+L'aspetto di YASDE (accento, bordi, aloni, vetro) si sceglie tra più **temi**. Ogni tema è un piccolo file di testo: chiunque può aggiungerne quanti ne vuole senza toccare l'app.
+
+### 11.2 Decisioni del committente (29 nov 2026)
+- I temi si caricano da file precostituiti, in numero libero.
+- La scelta sta nel **menu ☰** in alto a sinistra.
+- Ogni tema **porta con sé i suoi colori di sfondo**: scegliendo un tema il desktop prende la sfumatura di quel tema (sostituisce la decisione precedente dello stesso giorno, «il tema non cambia mai lo sfondo»). Dopo, lo sfondo si può sempre cambiare da «Change wallpaper…».
+
+### 11.3 Decisioni tecniche della sessione principale
+- **Formato TOML, non JSON**: è lo stesso formato dei file che YASDE usa già (`preferenze.toml`, profili dei telefoni) e il lettore c'è già, provato. Per JSON servirebbe scrivere un lettore nuovo, senza vantaggi per chi scrive un tema.
+- **Dove stanno i file**: i temi di fabbrica sono dentro il programma (approvato dal committente: «temi di default hardcoded»), scritti nello stesso formato dei file; quelli aggiunti dall'utente in `~/.config/YASDE/themes/` (un file `.toml` per tema). L'app non crea la cartella: la legge se c'è.
+- **Sfondo del tema**: nel file ci sono i due colori e la direzione della sfumatura. Quando si sceglie un tema dal menu, lo sfondo del telefono in uso diventa quella sfumatura, anche se prima c'era un colore o una foto scelti dall'utente (la foto non si cancella: si riseleziona da «Change wallpaper…»). Un telefono nuovo (senza profilo salvato) parte con la sfumatura del tema in uso; un telefono già conosciuto tiene il suo sfondo finché non si sceglie un tema mentre è lui quello in uso. Riaprire l'app non riapplica lo sfondo del tema: uno sfondo scelto dopo resta.
+- **Che cosa c'è in un tema**: un nome, lo sfondo e un elenco di colori con nome (accento, testi, bordi, alone dei widget, filo della barra, vetro di finestre e pannelli chiaro o scuro, ombre). Sono i valori cambiati a mano nel mockup del 29 nov.
+- **Che cosa un tema NON può cambiare**: forme, misure, disposizione, caratteri, e i colori «di dato» dei widget (anello della batteria, linea del meteo, sveglia).
+- **File sbagliato o incompleto**: i valori mancanti o illeggibili si prendono dal tema predefinito; un file del tutto illeggibile non compare nel menu. L'app non si blocca mai per un tema.
+- **La scelta vale per tutta l'app** (non per telefono), si salva in `preferenze.toml` e si applica subito, senza riavviare. Se il file scelto sparisce si torna al predefinito.
+- **Temi di fabbrica**: «Default» (l'aspetto di oggi, resta quello di partenza), «Electric Blue» (finestre e pannelli chiari), «Electric Blue Dark» (finestre e pannelli scuri).
+
+### 11.4 Che cosa cambia per chi usa l'app
+Nel menu ☰, sotto i telefoni, una voce «Theme» con l'elenco dei temi trovati; quello in uso ha la spunta. Un clic e l'aspetto cambia subito, sfondo compreso.
+
+### 11.5 Passi
+1. Contratto: descrizione del file di tema e funzioni di lettura (pezzo `config`); preferenza «tema» in `preferenze.toml`.
+2. Stile: i colori oggi scritti fissi nei fogli di stile (aloni dei widget, filo della barra, ombre) diventano valori con nome; un punto solo applica il tema scelto (pezzo `shell-comune`). Con «Default» l'app deve restare identica a oggi, pixel per pixel.
+3. Menu ☰: sezione «Theme» (pezzo `shell-ossatura`).
+4. I tre temi di fabbrica, dentro il programma (pezzo `config`).
+5. Manuali: capitolo delle impostazioni nel manuale utente (con un file d'esempio commentato), capitoli tecnici, schermata nuova del menu.
+6. Prove, revisore, AppImage, prova del committente.
+
+File toccati: `src/config/`, `src/shell/comune/`, `src/shell/ossatura/`, i fogli di stile dei pezzi della shell (solo i colori fissi), `src/shell/desktop/` (sfondo), `pacchetto/`, `data/en/`, `docs/sources/`.
+
+### 11.6 Rischi
+- **«Default» diverso da oggi** dopo lo spostamento dei colori: si confrontano le schermate del manuale prima e dopo.
+- **Tema illeggibile fatto a mano** (testo chiaro su vetro chiaro): l'app controlla il formato, non il gusto; nel manuale si spiega come tornare a «Default».
+- **Sfondo dell'utente sostituito**: scegliere un tema toglie dal desktop la foto o il colore scelti prima; lo dice il manuale, e la foto resta disponibile in «Change wallpaper…».
+
+### 11.7 Finito quando
+- Dal menu ☰ si passa tra i tre temi e l'aspetto cambia subito, sfondo compreso, e resta al riavvio.
+- Uno sfondo scelto dopo aver messo il tema resta, anche al riavvio.
+- Un file nuovo messo in `~/.config/YASDE/themes/` compare nel menu alla riapertura del menu.
+- Un file rotto non blocca l'app e non rovina l'aspetto.
+- Con «Default» le schermate sono uguali a quelle della 2.4.
+- L'utente può sempre scegliere uno sfondo suo dopo aver messo un tema (confermato dal committente).
+
+Contratto: `src/config/tema.h`. Fase 1 (lettura dei temi e stile) e fase 2 (menu ☰, scelta salvata, sfondo del telefono in uso, manuali).
+- Manuali aggiornati; AppImage provata dal committente.
+
+Fuori richiesta, solo segnalato: rendere scelti dal tema anche i colori «di dato» dei widget.
+
+### 11.8 Stato (29 nov 2026, sera)
+- Fase 1 (temi da file, stile) e fase 2 (menu ☰, scelta salvata, sfondo del tema) approvate dal revisore; manuali aggiornati e rivisti; versione portata a 2.5. `tutto` 96 su 96, `veloce` e pacchetto riusciti. Niente ancora registrato su GitHub.
+- AppImage 2.5 costruita e avviata in uno schermo invisibile (schermata di connessione con «Default» e con «Electric Blue Dark» letto dalle preferenze). In prova dal committente con il telefono vero: menu, sfondo che segue il tema, sfondo proprio che resta, tema proprio da file.
+- Mai provato con un telefono vero: tutto il comportamento dello sfondo (provato con i finti). Il clic sul menu dentro l'AppImage non è stato provato dalla sessione.
+- Da fare dopo l'OK del committente: schermata `phone-menu` del manuale da rifare (il menu ora ha i temi) e da mostrargli prima di pubblicarla; commit e push (serve `.nomi-vietati`, che non è nella copia di lavoro); sito e README alla 2.5; release con AppImage e archivio dei sorgenti.
+- La schermata di connessione segue lo sfondo del tema (scelta della sessione, detta al committente).
+- Limite già presente, non dei temi: un telefono che si ricollega entro circa 1 s da un cambio di sfondo può rileggere il profilo senza lo sfondo nuovo (salvataggio differito); annotato nel manuale tecnico.
+
+### 11.9 Importazione di un tema dal menu (29 nov 2026 sera, chiesta dal committente dopo la prova della 2.5)
+Richiesta: «Dal menu manca la funzione di importazione di un tema esterno».
+- Nel menu ☰, sotto l'elenco dei temi, la voce «Import theme…»: apre il selettore di file del sistema (filtro `*.toml`).
+- Il file scelto si controlla con le stesse regole dei temi (al massimo 64 KiB, file normale, `name` valido). Se non è un tema valido: avviso a comparsa in inglese, nulla viene copiato.
+- Se è valido si copia in `~/.config/YASDE/themes/<id>.toml` (qui l'app crea la cartella: lo ha chiesto l'utente con il suo gesto) con la scrittura sicura già usata per i file di configurazione. L'id viene dal nome del file (minuscole, i caratteri non ammessi diventano `-`, al massimo 48); se coincide con un tema di fabbrica prende un suffisso; se esiste già un tema dell'utente con quell'id lo SOSTITUISCE (serve a reimportare un file corretto).
+- Il tema importato compare nel menu e viene applicato subito, come se fosse stato scelto (aspetto, scelta salvata, sfondo del telefono in uso).
+- Scelte della sessione, da dire al committente: applicazione immediata; sostituzione di un tema con lo stesso nome di file; nessuna voce per cancellare un tema (non chiesta: si toglie il file dalla cartella).
+- Manuali: capitolo delle impostazioni (utente) e della shell (tecnico).
+
+## 12. Schermo del telefono e chiamate (29 nov 2026 sera, difetto segnalato dal committente provando la 2.5)
+
+Segnalazione: «Quando uso WhatsApp da YASDE lo schermo del telefono resta acceso; deve SEMPRE rimanere spento quando YASDE è in funzione, a meno che non sia l'utente ad accenderlo dalla barra in basso».
+
+Fatti letti dal telefono (registro del 29 nov, 21:21–21:36): il pannello è stato riacceso due volte dal NOSTRO componente, tutte e due per una chiamata WhatsApp IN USCITA fatta da una finestra di YASDE (regola «chiamata in arrivo o in corso → pannello acceso»); durante la chiamata (7 minuti) lo spegnimento chiesto dal PC è rifiutato per regola; finita la chiamata nessun input dal PC è arrivato dopo il tempo di attesa, e il pannello è rimasto acceso. Non è un guasto: è la regola delle chiamate, che non distingue chi ha fatto la chiamata.
+
+Decisioni del committente (29 nov 2026):
+- **Chiamata fatta da YASDE: il pannello resta spento.** Una chiamata che arriva da fuori lo accende (come oggi), così si può rispondere dal telefono.
+- **Tocco, tasto o sblocco del telefono: il pannello si accende, come oggi** (regola «in mano»).
+
+Decisioni tecniche della sessione:
+- «Fatta da YASDE» = chiamata che comincia SENZA squillo (in uscita) mentre il pannello è spento da noi: con il pannello spento l'utente non può comporla dal telefono (toccarlo lo riaccenderebbe prima). Vale per le chiamate telefoniche e per quelle delle app (WhatsApp).
+- Una chiamata che squilla (in arrivo) accende il pannello come oggi e, finché dura, lo spegnimento resta rifiutato come oggi.
+- Durante una chiamata fatta da YASDE lo spegnimento chiesto dal PC NON è più rifiutato (se l'utente tocca il telefono a metà chiamata il pannello si accende; al primo input dal PC si rispegne).
+- Solo lato telefono (`telefono/pannello/`), più `docs/protocollo.md` §2.9 e i manuali. Si prova con le prove su JVM della decisione; dal vivo la prova la fa il committente (non si fanno chiamate dal suo telefono).
+
+### 12.1 Stato (29 nov 2026, notte)
+- Lato telefono fatto e approvato dal revisore (tre giri): `ChiamataPannello.java` (macchina a stati pura), regola a livello («chiamata protetta e pannello spento → si riaccende»), `PANNELLO_IMPOSTA 0` che registra lo stato della chiamata prima di decidere. `docs/protocollo.md` §2.9 e manuali aggiornati.
+- Prova sul telefono vero (`prova_pannello.py`, via cavo, chiamate simulate): 91 controlli su 91, impostazioni identiche prima e dopo, nessun resto.
+- Mai provato: una chiamata VERA avviata da una finestra di YASDE. La prova la fa il committente la mattina del 30 nov con la nuova AppImage 2.5.
+- Limite già presente, non corretto (non chiesto): un dispositivo di input collegato al telefono a pannello già spento non viene ascoltato fino allo spegnimento successivo (`InputFisico` legge l'elenco una volta).
+
+## 13. Stato alla consegna della seconda AppImage 2.5 (29 nov 2026, notte)
+- Dentro: temi da file con menu ☰ (§11), «Import theme…» (§11.9, approvato dal revisore al secondo giro), pannello spento per le chiamate fatte da YASDE (§12, approvato al terzo giro; prova sul telefono vero 91 su 91 con chiamate simulate). `tutto` 96 su 96, `veloce` e pacchetto riusciti; manuali allineati (`build.py --controlla`).
+- AppImage in `~/YASDE-2.5-x86_64.AppImage` (impronta che comincia con bfc4ed2a), avviata in uno schermo invisibile: parte, e applica all'avvio un tema dell'utente letto da `themes/`.
+- Mai provato: il selettore di file di «Import theme…» (mai aperto, nemmeno nelle prove); una chiamata VERA avviata da una finestra di YASDE (la prova il committente la mattina del 30 nov); il clic sul menu dentro l'AppImage dalla sessione.
+- Comportamento da sapere: due importazioni lanciate di fila girano insieme e vale quella che finisce per ultima.
+- Da fare dopo l'OK del committente: schermate del manuale (menu ☰ con temi e «Import theme…») da mostrargli prima di pubblicarle; commit e push (serve `.nomi-vietati`); sito e README alla 2.5; release con AppImage e archivio dei sorgenti. Cartella di lavoro delle prove fuori dal repository: `~/Documenti/YASDE-prove-temi/` (registri, schermate, AppImage): da togliere a lavoro chiuso, con il consenso del committente.
+
+## 14. YASDE 2.5 consegnata (30 nov 2026)
+- Il committente ha provato l'AppImage 2.5 con una videochiamata vera avviata da una finestra di YASDE: lo schermo del telefono resta spento. Approvata.
+- Immagini pubbliche viste e approvate dal committente prima della pubblicazione: schermate del sito rifatte con il tema Electric Blue Dark (`sito/schermate/`, sua richiesta), `phone-menu.png` del manuale rifatta, `theme-electric-blue-dark.png` nuova nel capitolo delle impostazioni.
+- Sito e README alla 2.5. Rivisti dal revisore (testi, script, immagini, ricerca di dati personali): approvati.
+- Resta mai provato dalla sessione: il selettore di file di «Import theme…».
+- Osservazione del revisore lasciata aperta: nel sito la nota «Phone setting to know» sta ancora sotto «New in 2.5».

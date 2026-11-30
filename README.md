@@ -1,11 +1,16 @@
 # YASDE
 
-**Yet Another Samsung Dex Emulator** — version 2.4. Site: <https://yasde.nicfio.it/>
+**Yet Another Samsung Dex Emulator** — version 2.5. Site: <https://yasde.nicfio.it/>
 
 YASDE is a Linux application, shipped as a single AppImage. Its one window is an emulated
 desktop: the apps of an Android 14+ phone run inside it as separate windows, with sound,
 mouse, keyboard, clipboard, notifications and file transfer. Nothing is installed on the
 phone and no root is needed; every setting YASDE changes on the phone is put back.
+
+New in 2.5: themes. The look of YASDE (accent, borders, glow, glass and a wallpaper) is chosen
+in the menu with three lines: three themes come with YASDE (Default, Electric Blue, Electric
+Blue Dark) and you can add your own from a small text file with *Import theme…*. Also, the
+phone screen stays off during a call you start from YASDE.
 
 YASDE is an independent project, not affiliated with, endorsed by or sponsored by Samsung.
 Samsung and Samsung DeX are trademarks of Samsung Electronics Co., Ltd.

@@ -5,6 +5,7 @@ S1 = p("The piece " + c("src/config/") + " is pure logic: no graphics, no phone.
     table(["Folder", "Content"], [
         [c("~/.config/YASDE/") + " (or " + c("$XDG_CONFIG_HOME/YASDE") + ")", c("preferenze.toml") + " (preferences), " + c("telefoni.toml") + " (known phones), "
          + c("telefono-<serial>.toml") + " (one profile per phone), " + c("profilo-<serial>.toml") + " (measurements per phone; not written by the program today, see " + rif("The measurements file") + "), " + c("chiave.pem") + " (the PC's ADB key)"],
+        [c("~/.config/YASDE/themes/"), "The themes of the user, one " + c("<id>.toml") + " each; read only, and never created by the program (" + rif("Themes") + ")"],
         [c("~/.cache/YASDE/") + " (or " + c("$XDG_CACHE_HOME/YASDE") + ")", "Wallpaper images " + c("sfondo-<n>.png") + " and, from the AppImage launcher, the image loader file (chapter 17)"],
     ], "«TAB» — The two folders on the PC") + ul([
     "An XDG variable that is empty or holds a non-absolute path is ignored, as XDG itself says. Folders are created with mode 0700; if the folder exists it must belong to the user "
@@ -32,6 +33,7 @@ S3 = p("The format is a subset of TOML written from scratch (" + c("src/config/t
         [c("[generale] riapri_dove_eri"), "true or false: reopen windows where they were", "false"],
         [c("[shell] scala_automatica"), "true or false: shell scale from the system", "true"],
         [c("[shell] scala"), "0.5 to 4.0, used when the automatic scale is off", "1.0"],
+        [c("[shell] tema"), "id of the theme in use (" + c("[a-z0-9-]") + ", 1 to 48, " + c("PH_CFG_LUN_TEMA") + " = 49 with the terminator). An invalid id is read as " + c("default") + " and written back as " + c("default") + "; whether the theme exists is not checked here, whoever loads it does (" + rif("Themes") + ")", c("default")],
         "<b>" + c("telefoni.toml") + "</b>: one " + c("[[telefono]]") + " per phone",
         [c("seriale") + ", " + c("nome") + ", " + c("indirizzo") + ", " + c("visto"), "serial (required, no duplicates), model name, last address as " + c("host:port") + " (IPv6 as " + c("[host]:port") + "), last time seen in Unix seconds", "—"],
         "<b>" + c("telefono-<serial>.toml") + "</b>: the profile of one phone",
@@ -61,6 +63,45 @@ S3 = p("The format is a subset of TOML written from scratch (" + c("src/config/t
     p("<b>Defaults of a new phone.</b> With no file (or a file set aside) the desktop has three widgets, Clock, Phone status and Recent notifications, with no saved free size (so the size equivalent to medium), at 16 px from the right "
       "edge and 16, 120 and 240 px from the top in the profile. On the screen, while the profile is exactly this one, the desktop shows them one under the other from 16 px with " + c("PH_DSK_DISTANZA_WIDGET") + " (12 px) between them, "
       "according to their real heights (" + c("ph_dsk_predefiniti_alti") + "); the profile is rewritten only when the user moves or changes something. A valid file always has the last word: without any " + c("[[widget]]") + " there are no widgets.")
+
+S_TEMA = p("Themes exist from version 2.5. They are the piece " + c("tema") + " of " + c("src/config/") + ": " + c("tema.h") + " is the contract (format, error rule, priority), " + c("tema.c") + " the reader, the list and the CSS writer, "
+           + c("tema_colori.def") + " the table of colors, " + c("tema_fabbrica.c") + " the three included themes, " + c("tema_interno.h") + " what only the piece and its test use, " + c("prova_tema.c") + " the test. "
+           "Like the rest of the piece it is pure logic and keeps no state: every function can be called from any thread. The theme is a TOML file (the same reader and format as the other files, " + rif("The file formats and their keys") + "); "
+           "the keys are in English because the user sees them. The user manual describes them for the user, chapter “Settings and where YASDE keeps its data”.", lead=True) + ul([
+    "<b>Where the themes live.</b> The three included themes (" + c("default") + ", " + c("electric-blue") + ", " + c("electric-blue-dark") + ") are TOML text compiled into the program (" + c("PH_TEMA_FABBRICA") + "), read by the same reader as the user's files. "
+    + c("default") + " names EVERY key and is the base of the others, which name only what changes (the test checks it). The user's themes are the files " + c("<config folder>/themes/<id>.toml") + "; the program never creates the folder.",
+    "<b>The id</b> is the file name without " + c(".toml") + ", " + c("[a-z0-9-]{1,48}") + " (" + c("ph_tema_id_valido") + "); a file with another name is not a theme. A user's file whose id is one of the included ones is ignored: the included themes are not replaced. The empty id means " + c("default") + ".",
+    "<b>The functions</b> (" + c("tema.h") + "): " + c("ph_tema_predefinito") + " (cannot fail), " + c("ph_tema_da_testo") + " (from text; 0, or -1 and the default), " + c("ph_tema_elenca") + " (the list for the menu), "
+    + c("ph_tema_carica") + " (by id: 0 read, 1 missing or invalid with the default in the output, never -1), " + c("ph_tema_css") + " (the style sheet), " + c("ph_tema_id_valido") + ".",
+    "<b>The list</b> (" + c("ph_tema_elenca") + "): first the included ones (" + c("default") + " first), then the user's in alphabetical order of name (ignoring case, then exact name, then id). At most " + c("PH_TEMA_MAX") + " (64) in all. A file that is not a valid theme is skipped without a message; "
+    "the included themes are always there, even when the folder cannot be read. Protections of the scan: at most " + c("PH_TEMA_LETTURE_MAX") + " (8192) directory entries are looked at, at most 1024 names of the right shape are kept and at most 256 of them are opened (in order of id), so a folder with millions of files is not walked.",
+    "<b>Reading a user's file</b> (" + c("leggi_file_utente") + "): one " + c("open") + " with " + c("O_NOFOLLOW") + " (a symbolic link is not followed) and " + c("O_NONBLOCK") + " (a FIFO does not block), then the checks with " + c("fstat") + " on the open descriptor, so there is no gap between check and read: "
+    "a regular file, owned by the user running the program, at most " + c("PH_TEMA_MAX_FILE") + " (64 KiB). Anything else is not a theme. The reading loop stops at the same limit.",
+    "<b>The error rule: the program never stops for a theme.</b> Unreadable TOML, a missing or invalid " + c("name") + " (1 to 63 bytes, no control characters) or a file over 64 KiB: the theme does not exist (" + c("ph_tema_da_testo") + " returns -1 and the default; the user's file is left out of the lists). "
+    "A missing key, a key of the wrong type or a badly written color takes the value of the default theme, key by key; unknown sections and keys are ignored. The same holds for " + c("[wallpaper]") + ". "
+    "The messages of " + c("PhErrore") + " are not shown to the user and not written to a log: a theme file lives in the home folder.",
+    "<b>The colors.</b> Written " + c("#rrggbb") + " or " + c("#rrggbbaa") + " (capital or small hexadecimal digits, nothing else); the two wallpaper colors take only " + c("#rrggbb") + ". The wallpaper is always a gradient (" + c("PH_CFG_SFONDO_SFUMATO") + "), with the directions of the profile files written in English: "
+    + c("diagonal") + ", " + c("vertical") + ", " + c("horizontal") + ", " + c("diagonal-reverse") + " (the profile files use the Italian names of " + rif("The file formats and their keys") + ").",
+    "<b>Import</b> (" + c("ph_tema_id_da_nome_file") + ", " + c("ph_tema_importa") + "; the menu flow is in " + rif("Themes in the shell") + "). The id comes from the NAME of the chosen file, pure function: path and last extension removed, capital letters lowered, every other byte that is not " + c("a-z") + " or a digit becomes " + c("-") + ", repeated dashes collapse, no dash at the start or the end, at most 48 characters, and " + c("theme") + " if nothing is left. If it equals an included id it takes the suffix " + c("-2") + ", then " + c("-3") + ", up to 999 (the cut makes room for the suffix). The function does not look at the disk, so a user's theme with the same id is REPLACED. "
+    + c("ph_tema_importa(file name, text, size, id out, error)") + " checks the text with the same rules as " + c("ph_tema_da_testo") + " (valid theme, not empty, at most " + c("PH_TEMA_MAX_FILE") + ") and writes it byte for byte to " + c("<config folder>/themes/<id>.toml") + " with " + c("ph_cfg_scrivi_file") + " (safe writing, creates the folder). Results: 0 done (the id is returned), -1 the text is not a valid theme or too big (nothing written), -2 the write failed or the folder is not found (nothing new on disk). It does not apply the theme: the caller does.",
+    "<b>The table of colors</b> (" + c("tema_colori.def") + "). One line per color: " + c("X(NAME, SECTION, \"key-in-the-file\", \"--ph-css-variable\")") + ". It is read by " + c("tema.h") + " (the enumeration " + c("PhTemaColore") + "), by the reader, by the CSS writer and by the test. "
+    "It covers every color variable of " + c("src/shell/ossatura/base.css") + " plus the new ones of the themes (glow and border of the widgets, line and glow of the bar, glow of the windows, the fills of the bar with and without blur).",
+]) + table(["Section in the file", "Table section", "CSS rule that receives the variables"], [
+    [c("[dark]"), c("SCURO"), c(".ph-shell, .ph-vetro-scuro")],
+    [c("[light]"), c("CHIARO"), c(".ph-vetro-chiaro")],
+    [c("[window]"), c("FINESTRA"), c(".ph-shell")],
+    [c("[shell]"), c("RADICE"), c(".ph-shell")],
+    [c("[bar]") + " " + c("fill"), c("BARRA"), c(".ph-shell .ph-vetro-scuro")],
+    [c("[bar]") + " " + c("fill-blur"), c("BARRA_SFOCATA"), c(".ph-shell.ph-vetro-attivo .ph-vetro-scuro")],
+], "«TAB» — The sections of a theme and the CSS they reach") + ul([
+    "<b>The style sheet</b> (" + c("ph_tema_css") + "): one rule per section, preceded by a rule with the two variables of the wallpaper (" + c("--ph-sfondo-da") + " and " + c("--ph-sfondo-a") + ", " + c("#rrggbb") + ": the connection screen and the fake wallpapers use them). "
+    "For the fills of the bar it also writes " + c("--ph-barra-sfuma-0") + ", the same color with opacity 0, because a gradient cannot take the alpha away from a variable. The text is made only of names from the table and numbers written without the locale (never a decimal comma): nothing of the user's file reaches the CSS as text. Returns -1 only when memory runs out.",
+    "<b>Where it is applied.</b> " + c("ph_shell_tema_applica") + " (" + c("src/shell/comune/stile.c") + ") loads that sheet into ONE provider, kept for the life of the program and reloaded at each change, added to the display with priority " + c("GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1") + ", above the sheets of the pieces. "
+    "A NULL theme means the default. Parse errors of the sheet go to stderr (" + c("CSS del tema") + "); if memory runs out the look stays as it was.",
+    "<b>Rule for the pieces.</b> Because the theme sheet beats the others, no piece may redefine in its own CSS a variable of the table (nor " + c("--ph-sfondo-da") + " or " + c("--ph-sfondo-a") + "): it would always lose. The pieces only USE them with " + c("var(...)") + ". A new color is added to the table.",
+    "<b>With the default theme the look is the one of " + c("base.css") + "</b>: the test " + c("tema") + " reads " + c("base.css") + " (the path is a test argument in " + c("meson.build") + ") and checks that the default theme gives the same values.",
+    "<b>The test</b> (" + c("tema") + ", " + c("src/config/prova_tema.c") + "): the table, the comparison with " + c("base.css") + ", the error rules, the ids, the included themes, the user's files (symbolic link, FIFO, folder, size) and the cap on the files scanned, the id of an imported file and the import with its three results. The test " + c("shell-comune") + " also loads the sheet of every included theme into the GTK parser and fails on any error.",
+])
 
 S4 = p("A damaged file must never crash the program or destroy data.", lead=True) + ul([
     "<b>Syntax error</b> (unclosed quote, huge number, null byte, invalid UTF-8, line too long, a text that is not UTF-8 in the file…): the load function returns -1 with a message "
@@ -118,6 +159,7 @@ S6 = p("User-visible text in the code is written in Italian, in " + c("ph_t(\"�
 CHAPTER = ("Configuration and language", [
     ("Files and folders on the PC", S1),
     ("The file formats and their keys", S3),
+    ("Themes", S_TEMA),
     ("Tolerant reading and set-aside files", S4),
     ("The measurements file", S5),
     ("Language and the English tables", S6),

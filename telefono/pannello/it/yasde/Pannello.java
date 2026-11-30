@@ -66,7 +66,7 @@ public final class Pannello {
     private static final Object serratura = new Object();
     private static boolean spento; // il pannello e' spento da noi
     private static boolean inMano;
-    private static boolean inChiamata;
+    private static final ChiamataPannello chiamata = new ChiamataPannello(); // sotto la serratura
     private static volatile boolean chiuso; // scritto sotto la serratura; letto anche senza (avviaControllo)
     private static boolean timeoutMesso;
     private static String timeoutOriginale; // null = non lo abbiamo cambiato (era gia' al massimo)
@@ -268,6 +268,20 @@ public final class Pannello {
         return "CLASSPATH=" + cp + " app_process / it.yasde.Pannello accendi";
     }
 
+    /**
+     * Effetti di una lettura dello stato della chiamata (sotto la serratura). La riaccensione la ritenta gia'
+     * il controllo periodico per primo (accensionePendente): qui non si apre un secondo meccanismo di ritentativo.
+     */
+    private static void applicaChiamataLocked(ChiamataPannello.Esito e) {
+        if (e.riaccendi) {
+            if (accensionePendente == 0) tentaAccendi(MOTIVO_CHIAMATA); // se fallisce resta pendente: si ritenta
+        } else if (e.iniziaProtetta && !spento) {
+            inMano = true;
+            evento(true, MOTIVO_CHIAMATA);
+        }
+        if (e.finita && e.eventoFine) evento(!spento, MOTIVO_FINE_CHIAMATA);
+    }
+
     private static void spegni() throws Exception {
         synchronized (serratura) {
             if (chiuso) throw new IllegalStateException("servizio in chiusura");
@@ -275,7 +289,13 @@ public final class Pannello {
             if (spento) return;
             Guardiano g = Registro.guardiano();
             if (g == null) throw new IllegalStateException("guardiano assente: il pannello non si spegne senza ripristino");
-            if (NascostePannello.inChiamata()) throw new IllegalStateException("chiamata in corso: il pannello resta acceso");
+            // lo stato letto ORA va alla macchina prima di decidere (`spento` qui e' sempre false: sopra si e' gia'
+            // tornati se il pannello e' spento da noi, quindi una chiamata appena cominciata e non ancora vista dal
+            // controllo e' cominciata a pannello acceso, cioe' protetta)
+            applicaChiamataLocked(chiamata.aggiorna(NascostePannello.statoChiamata(), false));
+            if (!chiamata.spegnereAmmesso()) {
+                throw new IllegalStateException("chiamata in corso: il pannello resta acceso");
+            }
             if (!NascostePannello.interattivo() || NascostePannello.bloccato()) {
                 throw new IllegalStateException("telefono bloccato o con lo schermo spento: il pannello non si gestisce");
             }
@@ -637,12 +657,12 @@ public final class Pannello {
                             }
                         }
                         // 2. ogni lettura nel proprio try: una che lancia non ferma le altre
-                        Boolean chiamata = null;
+                        int statoChiamata = -1; // -1 = non letto
                         boolean sveglio = svegliPrima;
                         boolean bloccato = bloccatoPrima;
                         Boolean bloccatoNoto = null; // null = non letto: la guardia del telefono sveglio lo tratta come bloccato
                         try {
-                            chiamata = NascostePannello.inChiamata();
+                            statoChiamata = NascostePannello.statoChiamata();
                         } catch (Throwable t) {
                             logCambiato("stato della chiamata illeggibile: " + t);
                         }
@@ -683,19 +703,7 @@ public final class Pannello {
                             logCambiato("guardia del telefono sveglio fallita: " + t);
                         }
                         try {
-                            if (chiamata != null && chiamata != inChiamata) {
-                                inChiamata = chiamata;
-                                if (chiamata) {
-                                    if (spento) {
-                                        tentaAccendi(MOTIVO_CHIAMATA); // se fallisce resta pendente: si ritenta
-                                    } else {
-                                        inMano = true;
-                                        evento(true, MOTIVO_CHIAMATA);
-                                    }
-                                } else {
-                                    evento(!spento, MOTIVO_FINE_CHIAMATA);
-                                }
-                            }
+                            if (statoChiamata >= 0) applicaChiamataLocked(chiamata.aggiorna(statoChiamata, spento));
                             if (spento && (!sveglio || bloccato)) {
                                 // il sistema ha preso il controllo (blocco o riposo): non si forza il pannello a dormire
                                 tentaAccendi(MOTIVO_UTENTE);

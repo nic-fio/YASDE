@@ -26,6 +26,8 @@ S3 = p("The dialog " + ui("Desktop wallpaper") + " has a preview at the top and 
      "pictures of the phone's Camera and Screenshots folders; " + ui("Phone folders") + " lets you browse the folders and "
      "pick any picture. Then choose how it fits: " + ui("Fill") + ", " + ui("Fit") + ", " + ui("Stretch") + " or " + ui("Center") + "."],
 ], "«TAB» — The wallpaper types") + \
+    note("choosing a theme from the menu with three lines (" + rif("Themes") + ") replaces the wallpaper of the phone in use with the gradient of that theme. "
+         "The picture you had is not erased: choose it again here. A wallpaper you choose here after the theme stays, also at the next start.", "Themes and wallpaper.") + \
     note("the chosen picture is copied to the PC (in " + c("~/.cache/YASDE") + "), so the wallpaper stays even when the "
          "phone is disconnected. Pictures in JPEG, PNG and WebP are accepted; a picture that is too large or cannot be "
          "read gives " + ui("Wallpaper not changed") + ".", "A copy on the PC.")

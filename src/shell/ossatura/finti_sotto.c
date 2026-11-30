@@ -149,7 +149,8 @@ PhColPrestito *ph_col_presta(PhCollegamento *c, PhErrore *e)
     if (!finti.connesso)
         return ph_errore(e, "nessuna sessione") ? NULL : NULL;
     PhColPrestito *p = calloc(1, sizeof *p);
-    snprintf(p->tel.seriale, sizeof p->tel.seriale, atomic_load(&finti.altro_seriale) ? "R5CT0000001" : "R5CT0000000");
+    snprintf(p->tel.seriale, sizeof p->tel.seriale, "%s",
+             atomic_load(&finti.seriale_vuoto) ? "" : atomic_load(&finti.altro_seriale) ? "R5CT0000001" : "R5CT0000000");
     snprintf(p->tel.nome, sizeof p->tel.nome, "Modello finto");
     p->tel.info.api = 34;
     p->tel.info.larghezza = 1080;

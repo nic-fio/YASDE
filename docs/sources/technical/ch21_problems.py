@@ -6,6 +6,8 @@ S1 = p("Only real problems, taken from the open points of the project plan and f
     ["1:1 image at a fractional scale (125%, 150%)", "Function exists, not wired into the windows", c("src/shell/finestra-app/finestra_app.c")],
     ["Blur behind the glass surfaces costs drawing time; off unless the renderer is GL, NGL or Vulkan", "Known: with four video windows the median draw time goes from 5.1 to 7.1 ms with the blur on the windows only and to 8.5 ms with the launcher open above them (95th percentile 7.2 → 10.0 → 12.8 ms; measured once, CPU about +50%); with any other renderer (for example CPU drawing, " + c("GskCairoRenderer") + ") the surfaces have an almost opaque fill. Readability: over a very dark or very bright wallpaper the secondary text on the 58% veil loses contrast", c("src/shell/comune/vetro.c") + ", " + c("src/shell/finestra-app/finestra_app.c")],
     ["Relative " + c("XDG_CACHE_HOME") + " in the AppImage launcher", "Known, not blocking", c("pacchetto/AppRun")],
+    ["A wallpaper change is saved with a delay of 1 s (" + c("SALVA_RITARDO_MS") + ")", "Known: if the phone reconnects within about a second of a change of wallpaper, the profile read again from the disk may not hold the new wallpaper yet", c("src/shell/comune/servizi.c")],
+    ["An input device plugged into the phone while its panel is off is not listened to", "Known: the devices are found once and opened when the panel is turned off, so one connected later is heard only from the next turn-off", c("telefono/pannello/it/yasde/InputFisico.java")],
     ["In-memory cache on some systems", "Known: the wallpaper is lost at every reboot there", c("src/config/percorsi.c")],
     ["Switched-off feature: Find my phone", "Deliberate", c("src/shell/desktop/widget.c")],
     ["Restores lost when the wireless debugging restarts", "Open point, mitigated", c("telefono/base/")],
@@ -69,7 +71,7 @@ S7 = p("What the project's own record says has not been seen working in the real
     "One phone only: other makers and Android versions are not covered.",
 ])
 
-S7b = p("Limits of the input and of the switch of phone, as the code works in version 2.4. They are choices or known limits, not defects waiting for a fix.", lead=True) + ul([
+S7b = p("Limits of the input and of the switch of phone, since version 2.4. They are choices or known limits, not defects waiting for a fix.", lead=True) + ul([
     "<b>Accents and other layouts.</b> A letter or digit is sent as a key only when its character is the one a US keyboard gives at that position. Accented letters, other layouts, dead keys and anything composed by the input method go as text (" + c("TESTO") + ": plain ASCII is typed, other characters go through the clipboard and a paste). So for a non-US keyboard the apps receive characters, not key events.",
     "<b>The Super key</b> is never forwarded to the apps (it has no Android code in the table, and the desktop of the PC normally takes it first).",
     "<b>Dragging with the left button</b> in an app is now a mouse drag: a browser selects text instead of scrolling the page; the wheel, a touchpad scroll or the finger on the touchscreen of the PC scroll. This is the behaviour of a real mouse.",

@@ -8,6 +8,7 @@
 #include <stddef.h>
 
 #include "config/config.h"
+#include "config/tema.h"
 #include "shell/servizi.h"
 
 /* 1 se in questa compilazione ci sono tutti i pezzi sotto (meson.build). */
@@ -141,6 +142,65 @@ typedef struct {
 
 void ph_ossatura_menu_telefoni(const PhCfgTelefoni *t, const char *attivo, bool modo_altro,
                                const char *nome_vuoto, PhMenuTelefoni *m);
+
+/* ---- Menu dei temi (PIANO §11, fase 2) -----------------------------------
+ * L'elenco dei temi per il menu (ph_tema_elenca, riletto a ogni apertura): per ogni voce il NOME
+ * (arriva da un file dell'utente: caratteri di controllo e di direzione diventano spazi, UTF-8
+ * reso valido, tagliato a un confine di carattere, come i nomi dei telefoni), un segno se e' il
+ * tema in uso e l'indice nell'elenco di partenza. Un nome che resta vuoto prende nome_vuoto
+ * (gia' tradotto). attivo: id del tema in uso ("" o NULL = nessuno). Si fermano a PH_TEMA_MAX. */
+typedef struct {
+    char etichetta[PH_TEMA_LUN_NOME * 2 + 16];
+    bool attivo;
+    size_t indice;
+} PhVoceTema;
+
+typedef struct {
+    PhVoceTema voci[PH_TEMA_MAX];
+    size_t n;
+} PhMenuTemi;
+
+void ph_ossatura_menu_temi(const PhTemaVoce *voci, size_t n, const char *attivo, const char *nome_vuoto,
+                           PhMenuTemi *m);
+
+/* ---- Profilo di un telefono senza file ---------------------------------
+ * Un telefono mai visto (nessun profilo salvato) parte con lo sfondo del tema in uso invece di
+ * quello fisso; uno col profilo salvato tiene il suo. esisteva: il file del profilo c'era prima
+ * della lettura. sfondo_tema NULL = non si conosce un tema: nulla cambia. */
+void ph_ossatura_profilo_sfondo_iniziale(PhCfgTelefono *p, bool esisteva, const PhCfgSfondo *sfondo_tema);
+
+/* ---- Importazione di un tema da file (PIANO §11.9) ------------------------
+ * Legge il file (file normale, al massimo PH_TEMA_MAX_FILE + 1 byte letti) e lo passa a ph_tema_importa
+ * (config/tema.h: controllo, id dal nome del file, scrittura sicura, sostituzione). Blocca: da un thread
+ * di lavoro. 0 riuscito (id_out: PH_TEMA_LUN_ID byte); -1 non e' un tema valido (o illeggibile, non e' un
+ * file normale, troppo grande): nulla scritto; -2 scrittura fallita. */
+/* Lettura limitata con distinzione fra fine del file e errore: legge con `leggi` (come read: byte letti, 0 =
+ * fine, < 0 = errore con errno; EINTR si ritenta) fino a cap byte. 0 = fine del file o cap raggiunto (*letti =
+ * quanti); -1 = errore di lettura (*letti = quelli arrivati prima, da NON usare). */
+typedef ssize_t (*PhLetturaFn)(void *utente, void *buf, size_t n);
+int ph_ossatura_leggi_limitato(PhLetturaFn leggi, void *utente, char *buf, size_t cap, size_t *letti);
+int ph_ossatura_tema_importa_file(const char *percorso, char *id_out, PhErrore *e);
+
+/* ---- Sfondo del tema in attesa del profilo del telefono ------------------
+ * Un tema scelto quando il telefono in uso e' gia' deciso ma il suo profilo non e' ancora arrivato:
+ * lo sfondo si tiene da parte, legato a QUEL telefono, e si assegna al profilo appena arriva.
+ * Un solo posto (l'ultima scelta vince); mai su un altro telefono; non si salva su disco (muore
+ * con i servizi). Funzioni pure: le chiama servizi_veri.c con il suo lucchetto. */
+typedef struct {
+    bool attesa;
+    char seriale[PH_CFG_LUN_SERIALE];
+    PhCfgSfondo sfondo;
+} PhSfondoAttesa;
+
+/* Chiede lo sfondo per il telefono `seriale`. caricato = seriale del profilo caricato ora ("" =
+ * nessuno). true = e' gia' il suo profilo: scrivere SUBITO (nessuna attesa resta); false = tenuto da
+ * parte (sostituisce un'attesa precedente, anche di un altro telefono), oppure seriale vuoto
+ * (nessun telefono: l'attesa si toglie). */
+bool ph_sfondo_attesa_chiedi(PhSfondoAttesa *a, const char *caricato, const char *seriale,
+                             const PhCfgSfondo *sfondo);
+/* Arriva il profilo di `arrivato`. L'attesa si toglie SEMPRE; true (e *out = lo sfondo) solo se era
+ * per quel telefono. */
+bool ph_sfondo_attesa_profilo(PhSfondoAttesa *a, const char *arrivato, PhCfgSfondo *out);
 
 /* Scala per GDK_DPI_SCALE: sempre col punto decimale, qualunque sia la lingua
  * del PC (con la virgola GDK leggerebbe «1,25» come 1). */

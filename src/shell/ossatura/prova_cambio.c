@@ -7,9 +7,14 @@
  * ripiego in modo normale e la chiusura ordinata se i servizi non si ricreano, il menu vero
  * (voci, segno dell'attivo, «Connect another phone»). Nessun dormi(N): si aspetta con una
  * scadenza. Il numero di serie qui e' finto (R5CT...). */
+#include <fcntl.h>
+#include <glib/gstdio.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "cambio.h"
 #include "config/lingua.h"
@@ -65,9 +70,18 @@ typedef struct {
     bool uscito;                  /* ops.esci chiamata */
     double scala_vista;           /* preferenza vista dall'ultima creazione */
     bool riapri_vista;
+    char tema_visto[PH_CFG_LUN_TEMA]; /* tema delle preferenze viste dall'ultima creazione */
     int creati, liberati;
     GtkWidget *pop;               /* popover da tenere d'occhio: era visibile quando i servizi si liberano? */
     bool pop_visibile_in_libera;
+    bool registra_su_installa;    /* prova: op_installa mette il registratore degli avvisi sulla shell nuova */
+    void (*su_libera)(void);      /* prova: chiamata da op_libera (a meta' di un riavvio) */
+    bool sfondo_ora;              /* ops.sfondo_telefono: il profilo del telefono e' gia' caricato */
+    int sfondo_n;                 /* chiamate di ops.sfondo_telefono */
+    char sfondo_seriale[PH_CFG_LUN_SERIALE]; /* telefono dell'ultima chiamata */
+    PhCfgSfondo sfondo_ultimo;
+    int tema_servizi_n;           /* chiamate di ops.tema_servizi */
+    PhCfgSfondo tema_servizi_ultimo;
 } Ctx;
 
 static Ctx C;
@@ -86,6 +100,7 @@ static PhServizi *op_crea(void *u, const PhCfgPreferenze *pref, const char *seri
     g_string_append_printf(C.log, "crea:%s%s;", nome_di(voluto), (seriale == NULL && !nuovo) ? "(normale)" : "");
     C.scala_vista = pref->scala;
     C.riapri_vista = pref->riapri_dove_eri;
+    g_strlcpy(C.tema_visto, pref->tema, sizeof C.tema_visto);
     if (C.fallisci_tutto || (C.fallisci != NULL && seriale != NULL && strcmp(seriale, C.fallisci) == 0)) {
         g_string_append(C.log, "fallito;");
         ph_errore(e, "finto: non si crea");
@@ -132,6 +147,8 @@ static void op_libera(void *u, PhServizi *s)
             ph_finto_libera(C.vivi[i].f);
             memset(&C.vivi[i], 0, sizeof C.vivi[i]);
             C.liberati++;
+            if (C.su_libera != NULL)
+                C.su_libera();
             if (C.chiudi_in_libera && !C.chiusura_inviata) {
                 C.chiusura_inviata = true;
                 g_idle_add(chiusura_da_ciclo, NULL); /* lo eseguono le iterazioni del riavvio */
@@ -155,11 +172,15 @@ static bool op_attivo(void *u, PhServizi *s, char *out, size_t cap)
     return false;
 }
 
+static void registra_avvisi_shell(PhShell *sh);
+
 static void op_installa(void *u, PhShell *sh)
 {
     (void)u;
     ph_ossatura_installa_pezzi(sh);
     ph_appunti_installa(sh);
+    if (C.registra_su_installa) /* dopo i pezzi: il registratore prende il posto del toast della shell nuova */
+        registra_avvisi_shell(sh);
 }
 
 static int op_elenco(void *u, PhCfgTelefoni *t)
@@ -182,7 +203,26 @@ static void op_esci(void *u)
     C.uscito = true;
 }
 
-static PhCambio *nuovo_cambio(void)
+static void op_tema_servizi(void *u, PhServizi *s, const PhCfgSfondo *sfondo)
+{
+    (void)u;
+    (void)s;
+    C.tema_servizi_n++;
+    C.tema_servizi_ultimo = *sfondo;
+}
+
+static bool op_sfondo_telefono(void *u, PhServizi *sv, const char *seriale, const PhCfgSfondo *sfondo)
+{
+    (void)u;
+    (void)sv;
+    C.sfondo_n++;
+    g_strlcpy(C.sfondo_seriale, seriale, sizeof C.sfondo_seriale);
+    C.sfondo_ultimo = *sfondo;
+    return C.sfondo_ora;
+}
+
+/* tema: id nelle preferenze di partenza (NULL = predefinito). */
+static PhCambio *nuovo_cambio_tema(const char *tema)
 {
     memset(&C.vivi, 0, sizeof C.vivi);
     g_string_truncate(C.log, 0);
@@ -191,14 +231,32 @@ static PhCambio *nuovo_cambio(void)
     C.creati = C.liberati = 0;
     C.pop = NULL;
     C.pop_visibile_in_libera = false;
+    C.sfondo_ora = true;
+    C.sfondo_n = 0;
+    C.sfondo_seriale[0] = '\0';
+    C.tema_servizi_n = 0;
     PhCfgPreferenze pref;
     ph_cfg_preferenze_predefinite(&pref);
-    PhCambioOps ops = {op_crea, op_libera, op_attivo, op_installa, op_elenco, op_esci, NULL};
+    if (tema != NULL)
+        g_strlcpy(pref.tema, tema, sizeof pref.tema);
+    PhCambioOps ops = {.servizi_crea = op_crea, .servizi_libera = op_libera, .telefono_attivo = op_attivo,
+                       .installa = op_installa, .elenco = op_elenco,
+                       .tema_servizi = op_tema_servizi, .sfondo_telefono = op_sfondo_telefono, .esci = op_esci, .utente = NULL};
     PhCambio *c = ph_cambio_nuovo(NULL, &pref, &ops);
     C.cambio = c;
     PhErrore e = {{0}};
     CONTROLLA(ph_cambio_avvia(c, &e));
     return c;
+}
+
+static PhCambio *nuovo_cambio(void) { return nuovo_cambio_tema(NULL); }
+
+/* Come l'apertura del menu: senza, «altro» non sa quanti telefoni ci sono. */
+static void elenca_telefoni(PhCambio *c)
+{
+    PhMenuTelefoni *t = g_new0(PhMenuTelefoni, 1);
+    ph_cambio_menu_elenca(c, t);
+    g_free(t);
 }
 
 /* Aspetta che i riavvii arrivati in fondo siano n. */
@@ -433,7 +491,7 @@ static void prova_menu_widget(void)
     GtkWidget *pop = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(mb)));
     GtkWidget *box = gtk_popover_get_child(GTK_POPOVER(pop));
     int sens = 0;
-    CONTROLLA(conta_pulsanti(box, &sens) == 4 && sens == 4);
+    CONTROLLA(conta_pulsanti(box, &sens) == 5 && sens == 5);
     /* Un clic sul telefono B: il riavvio e' in coda (non gia' fatto dentro il clic). */
     GtkWidget *voce = gtk_widget_get_first_child(box);
     voce = gtk_widget_get_next_sibling(voce); /* "Pixel (2)" */
@@ -453,7 +511,7 @@ static void prova_menu_widget(void)
     pop = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(mb)));
     box = gtk_popover_get_child(GTK_POPOVER(pop));
     sens = 0;
-    CONTROLLA(conta_pulsanti(box, &sens) == 4 && sens == 3); /* «altro» e' inattiva */
+    CONTROLLA(conta_pulsanti(box, &sens) == 5 && sens == 4); /* «altro» e' inattiva */
     gtk_menu_button_popdown(GTK_MENU_BUTTON(mb));
     ph_cambio_chiudi(c);
     CONTROLLA(C.creati == C.liberati);
@@ -762,6 +820,751 @@ static void prova_perdite(void)
     g_free(m);
 }
 
+
+/* ---- Temi (PIANO §11, fase 2) ------------------------------------------------------------------ */
+static char *dir_temi(void) { return g_build_filename(g_getenv("XDG_CONFIG_HOME"), "YASDE", "themes", NULL); }
+
+static void tema_utente(const char *id, const char *testo)
+{
+    char *d = dir_temi();
+    CONTROLLA(g_mkdir_with_parents(d, 0700) == 0);
+    char *f = g_strdup_printf("%s/%s.toml", d, id);
+    CONTROLLA(g_file_set_contents(f, testo, -1, NULL));
+    g_free(f);
+    g_free(d);
+}
+
+static void togli_tema_utente(const char *id)
+{
+    char *d = dir_temi();
+    char *f = g_strdup_printf("%s/%s.toml", d, id);
+    g_unlink(f);
+    g_free(f);
+    g_free(d);
+}
+
+/* Indice (PhVoceTema.indice) del tema con quell'etichetta; (size_t)-1 se non c'e'. */
+static size_t voce_tema(const PhMenuTemi *m, const char *etichetta)
+{
+    for (size_t i = 0; i < m->n; i++) {
+        if (strcmp(m->voci[i].etichetta, etichetta) == 0)
+            return m->voci[i].indice;
+    }
+    return (size_t)-1;
+}
+
+static bool sfondo_uguale(const PhCfgSfondo *a, const PhCfgSfondo *b)
+{
+    return a->tipo == b->tipo && memcmp(&a->colore_da, &b->colore_da, sizeof a->colore_da) == 0 &&
+           memcmp(&a->colore_a, &b->colore_a, sizeof a->colore_a) == 0 && a->direzione == b->direzione;
+}
+
+static int ev_sfondo_n;
+static void su_ev_sfondo(PhShell *sh, PhShellEvento ev, void *u)
+{
+    (void)sh;
+    (void)ev;
+    (void)u;
+    ev_sfondo_n++;
+}
+
+/* Il finto non espone i suoi salvataggi: scrive un registro con fprintf(stderr). Si sostituisce il FILE `stderr`
+ * con un flusso che scrive SUBITO e in modo sincrono sul vero descrittore 2 (cosi' un rapporto di ASan, di
+ * UBSan o un'abort non si perdono mai) e tiene una copia in memoria per contare le righe. Nessun thread, nessuna
+ * attesa: quando fprintf torna, la riga e' gia' contata. */
+static GMutex tubo_m;
+static GString *tubo_testo;
+static ssize_t flusso_scrivi(void *cookie, const char *buf, size_t n)
+{
+    (void)cookie;
+    size_t fatti = 0;
+    while (fatti < n) {
+        ssize_t w = write(2, buf + fatti, n - fatti);
+        if (w <= 0)
+            break;
+        fatti += (size_t)w;
+    }
+    g_mutex_lock(&tubo_m);
+    g_string_append_len(tubo_testo, buf, (gssize)n);
+    g_mutex_unlock(&tubo_m);
+    return (ssize_t)n;
+}
+static FILE *stderr_vero;
+static void inizia_cattura(void)
+{
+    tubo_testo = g_string_new("");
+    cookie_io_functions_t f = {.read = NULL, .write = flusso_scrivi, .seek = NULL, .close = NULL};
+    FILE *nuovo = fopencookie(NULL, "w", f);
+    CONTROLLA(nuovo != NULL);
+    if (nuovo != NULL) {
+        setvbuf(nuovo, NULL, _IONBF, 0);
+        stderr_vero = stderr;
+        stderr = nuovo;
+    }
+}
+static int righe_catturate(const char *ago)
+{
+    int n = 0;
+    g_mutex_lock(&tubo_m);
+    for (const char *p = tubo_testo->str; (p = strstr(p, ago)) != NULL; p += strlen(ago))
+        n++;
+    g_mutex_unlock(&tubo_m);
+    return n;
+}
+#define PREF_SALVATE() righe_catturate("finto: preferenze salvate")
+#define PROFILI_SALVATI() righe_catturate("finto: profilo salvato")
+static void fine_cattura(void)
+{
+    if (stderr_vero != NULL) {
+        FILE *nuovo = stderr;
+        stderr = stderr_vero;
+        fclose(nuovo);
+    }
+    g_string_free(tubo_testo, TRUE);
+}
+
+static void prova_temi_menu(void)
+{
+    tema_utente("zz-mio", "name = \"Zeta\\u202emio\"\n");
+    tema_utente("aa-mio", "name = \"Alfa\"\n");
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    ph_cambio_menu_temi_elenca(c, m);
+    /* Prima quelli di fabbrica (default per primo), poi quelli dell'utente in ordine alfabetico di nome. */
+    CONTROLLA(m->n == 5);
+    CONTROLLA(strcmp(m->voci[0].etichetta, "Default") == 0 && strcmp(m->voci[1].etichetta, "Electric Blue") == 0 &&
+              strcmp(m->voci[2].etichetta, "Electric Blue Dark") == 0 && strcmp(m->voci[3].etichetta, "Alfa") == 0);
+    /* Il nome viene da un file dell'utente: i caratteri di controllo diventano spazi. */
+    CONTROLLA(strcmp(m->voci[4].etichetta, "Zeta mio") == 0);
+    /* Il tema in uso ha la spunta, uno solo. */
+    CONTROLLA(m->voci[0].attivo && !m->voci[1].attivo && !m->voci[2].attivo && !m->voci[3].attivo && !m->voci[4].attivo);
+    /* Un file nuovo compare alla riapertura (l'elenco si rilegge a ogni apertura). */
+    tema_utente("mm-nuovo", "name = \"Medio\"\n");
+    ph_cambio_menu_temi_elenca(c, m);
+    CONTROLLA(m->n == 6 && voce_tema(m, "Medio") != (size_t)-1);
+    /* Un file che non e' un tema non compare. */
+    tema_utente("rotto", "questo non e' toml ===\n");
+    ph_cambio_menu_temi_elenca(c, m);
+    CONTROLLA(m->n == 6);
+    /* Nessun telefono in uso o no: il menu dei temi e' lo stesso (anche in «altro telefono»). */
+    elenca_telefoni(c);
+    ph_cambio_altro(c);
+    riavvii_fino_a(c, 1);
+    CONTROLLA(ph_cambio_modo_altro(c));
+    ph_cambio_menu_temi_elenca(c, m);
+    CONTROLLA(m->n == 6);
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_free(m);
+    togli_tema_utente("zz-mio");
+    togli_tema_utente("aa-mio");
+    togli_tema_utente("mm-nuovo");
+    togli_tema_utente("rotto");
+}
+
+static void prova_tema_scelta(void)
+{
+    PhTema blu;
+    CONTROLLA(ph_tema_carica("electric-blue-dark", &blu) == 0);
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    PhServizi *s = ph_cambio_servizi(c);
+    ev_sfondo_n = 0;
+    ph_shell_ascolta(ph_cambio_shell(c), PH_SHELL_EV_SFONDO, su_ev_sfondo, NULL);
+    PhCfgTelefono *base = ph_cfg_telefono_nuovo();
+    CONTROLLA(base != NULL && !sfondo_uguale(&base->sfondo, &blu.sfondo));
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "default") == 0);
+    /* All'avvio lo sfondo del profilo e' quello suo, il tema non lo tocca. */
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(s)->sfondo, &base->sfondo) && ev_sfondo_n == 0 && C.tema_servizi_n == 0);
+    /* Uno sfondo scelto dall'utente (una foto): il tema lo sostituisce. */
+    ph_srv_profilo(s)->sfondo.tipo = PH_CFG_SFONDO_IMMAGINE;
+    g_strlcpy(ph_srv_profilo(s)->sfondo.immagine, "sfondo-1.png", sizeof ph_srv_profilo(s)->sfondo.immagine);
+
+    ph_cambio_menu_temi_elenca(c, m);
+    size_t i = voce_tema(m, "Electric Blue Dark");
+    CONTROLLA(i != (size_t)-1);
+    int pb = PREF_SALVATE(), qb = PROFILI_SALVATI();
+    ph_cambio_tema(c, i);
+    /* Il clic non fa lavoro: nulla e' ancora cambiato, e' tutto in coda. */
+    CONTROLLA(ph_cambio_tema_in_attesa(c) && strcmp(ph_cambio_tema_corrente(c), "default") == 0 && PREF_SALVATE() == pb &&
+              ev_sfondo_n == 0 && C.sfondo_n == 0);
+    ASPETTA(!ph_cambio_tema_in_attesa(c) && ev_sfondo_n > 0, 4000);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "electric-blue-dark") == 0);
+    CONTROLLA(strcmp(ph_srv_preferenze(s)->tema, "electric-blue-dark") == 0);
+    CONTROLLA(C.sfondo_n == 1 && strcmp(C.sfondo_seriale, SER_A) == 0);
+    /* Lo sfondo del telefono in uso e' la sfumatura del tema (la foto non c'e' piu' nel profilo), il
+     * desktop e' stato avvisato e i servizi sanno lo sfondo del tema per i telefoni nuovi. */
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(s)->sfondo, &blu.sfondo) && ph_srv_profilo(s)->sfondo.tipo == PH_CFG_SFONDO_SFUMATO);
+    CONTROLLA(ev_sfondo_n == 1 && C.tema_servizi_n == 1 && sfondo_uguale(&C.tema_servizi_ultimo, &blu.sfondo));
+    /* E si salva nel profilo, con il percorso di sempre (salvataggio differito dei servizi). */
+    ASPETTA(PROFILI_SALVATI() >= qb + 1 && PREF_SALVATE() >= pb + 1, 5000);
+    CONTROLLA(PROFILI_SALVATI() == qb + 1);
+    /* Le preferenze: UN solo scrittore, la coda dei servizi (ph_srv_preferenze_salva), una volta. */
+    CONTROLLA(PREF_SALVATE() == pb + 1);
+
+    /* Dopo un riavvio il tema resta (e resta nelle preferenze correnti dei servizi nuovi). */
+    elenca_telefoni(c);
+    ph_cambio_altro(c);
+    riavvii_fino_a(c, 1);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "electric-blue-dark") == 0);
+    CONTROLLA(strcmp(C.tema_visto, "electric-blue-dark") == 0); /* i servizi nuovi nascono dal tema scelto */
+    /* ...e il riavvio non ha toccato lo sfondo del telefono nuovo: e' quello suo, non quello del tema. */
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(ph_cambio_servizi(c))->sfondo, &base->sfondo) && ev_sfondo_n == 1);
+    ph_cambio_menu_temi_elenca(c, m);
+    CONTROLLA(m->voci[voce_tema(m, "Electric Blue Dark")].attivo && !m->voci[0].attivo);
+
+    ph_cambio_chiudi(c);
+    CONTROLLA(C.creati == C.liberati);
+    ph_cambio_libera(c);
+    g_free(m);
+    g_free(base);
+}
+
+static void prova_tema_ultima_scelta(void)
+{
+    /* Due clic di fila: vince l'ultimo, e si salva una volta sola. */
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    int pb = PREF_SALVATE();
+    ph_cambio_menu_temi_elenca(c, m);
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue"));
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue Dark"));
+    ASPETTA(!ph_cambio_tema_in_attesa(c), 4000);
+    CONTROLLA(strcmp(ph_srv_preferenze(ph_cambio_servizi(c))->tema, "electric-blue-dark") == 0);
+    ASPETTA(PREF_SALVATE() >= pb + 1, 5000);
+    CONTROLLA(PREF_SALVATE() == pb + 1);
+    /* Un indice fuori dall'elenco mostrato: ignorato. */
+    ph_cambio_tema(c, 99);
+    CONTROLLA(!ph_cambio_tema_in_attesa(c));
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_free(m);
+}
+
+/* Il salvataggio delle preferenze e' dei servizi (un solo scrittore): se fallisce li' (file illeggibile in
+ * modo grave: prova_servizi_veri) il tema resta applicato; qui si prova che il cambio non scrive da se'. */
+static void prova_tema_salvataggio_unico(void)
+{
+    PhTema blu;
+    CONTROLLA(ph_tema_carica("electric-blue", &blu) == 0);
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    PhServizi *s = ph_cambio_servizi(c);
+    int pb = PREF_SALVATE();
+    ph_cambio_menu_temi_elenca(c, m);
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue"));
+    ASPETTA(!ph_cambio_tema_in_attesa(c), 4000);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "electric-blue") == 0 && strcmp(ph_srv_preferenze(s)->tema, "electric-blue") == 0);
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(s)->sfondo, &blu.sfondo));
+    ASPETTA(PREF_SALVATE() >= pb + 1, 5000);
+    CONTROLLA(PREF_SALVATE() == pb + 1 && ph_cambio_servizi(c) == s && ph_cambio_finestra(c) != NULL);
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_free(m);
+}
+
+/* Il clic e subito la chiusura, prima che giri il giro idle: nessun salvataggio, nessuna scrittura sul profilo,
+ * nessun accesso a oggetti liberati (ASan). */
+static void prova_tema_chiusura_prima_dell_idle(void)
+{
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    ph_cambio_menu_temi_elenca(c, m);
+    int pb = PREF_SALVATE(), qb = PROFILI_SALVATI();
+    C.tema_servizi_n = 0;
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue Dark"));
+    CONTROLLA(ph_cambio_tema_in_attesa(c));
+    ph_cambio_chiudi(c);
+    CONTROLLA(!ph_cambio_tema_in_attesa(c));
+    ph_cambio_libera(c);
+    ASPETTA(PREF_SALVATE() > pb || PROFILI_SALVATI() > qb || C.tema_servizi_n > 0 || C.sfondo_n > 0, 1500);
+    CONTROLLA(PREF_SALVATE() == pb && PROFILI_SALVATI() == qb && C.tema_servizi_n == 0 && C.sfondo_n == 0);
+    CONTROLLA(C.creati == C.liberati);
+    g_free(m);
+}
+
+/* Profilo non ancora arrivato (ops.sfondo_telefono torna false): il cambio non scrive nel profilo
+ * provvisorio e non avvisa il desktop; l'attesa sta nei servizi (prova_servizi_veri). */
+static void prova_tema_profilo_in_attesa(void)
+{
+    PhCfgTelefono *base = ph_cfg_telefono_nuovo();
+    PhTema blu, scuro;
+    CONTROLLA(ph_tema_carica("electric-blue", &blu) == 0 && ph_tema_carica("electric-blue-dark", &scuro) == 0);
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    PhServizi *s = ph_cambio_servizi(c);
+    ev_sfondo_n = 0;
+    ph_shell_ascolta(ph_cambio_shell(c), PH_SHELL_EV_SFONDO, su_ev_sfondo, NULL);
+    C.sfondo_ora = false;
+    int pb = PREF_SALVATE(), qb = PROFILI_SALVATI();
+    ph_cambio_menu_temi_elenca(c, m);
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue"));
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue Dark")); /* due scelte di fila: vale l'ultima */
+    ASPETTA(!ph_cambio_tema_in_attesa(c), 4000);
+    /* Una sola richiesta ai servizi, per il telefono in uso, con lo sfondo dell'ultima scelta. */
+    CONTROLLA(C.sfondo_n == 1 && strcmp(C.sfondo_seriale, SER_A) == 0 && sfondo_uguale(&C.sfondo_ultimo, &scuro.sfondo));
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(s)->sfondo, &base->sfondo) && ev_sfondo_n == 0);
+    /* Le preferenze si salvano comunque; il profilo no (lo fara' chi riceve il profilo vero). */
+    ASPETTA(PREF_SALVATE() >= pb + 1, 5000);
+    CONTROLLA(PREF_SALVATE() == pb + 1 && PROFILI_SALVATI() == qb);
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_free(m);
+    g_free(base);
+}
+
+static void prova_tema_senza_telefono(void)
+{
+    PhCfgTelefono *base = ph_cfg_telefono_nuovo();
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    PhServizi *s = ph_cambio_servizi(c);
+    ev_sfondo_n = 0;
+    ph_shell_ascolta(ph_cambio_shell(c), PH_SHELL_EV_SFONDO, su_ev_sfondo, NULL);
+    C.vivi[0].seriale[0] = '\0'; /* nessun telefono collegato ne' scelto */
+    ph_cambio_menu_temi_elenca(c, m);
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue Dark"));
+    ASPETTA(!ph_cambio_tema_in_attesa(c), 4000);
+    /* a) e b) si', c) no: lo sfondo del profilo e' com'era, nessun avviso. */
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "electric-blue-dark") == 0 && strcmp(ph_srv_preferenze(s)->tema, "electric-blue-dark") == 0);
+    /* Nessun telefono in uso: l'unica chiamata e' quella col seriale VUOTO, che toglie un'attesa
+     * rimasta da una scelta precedente (nessuno sfondo viene chiesto per un telefono). */
+    CONTROLLA(C.sfondo_n == 1 && C.sfondo_seriale[0] == '\0');
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(s)->sfondo, &base->sfondo) && ev_sfondo_n == 0);
+    /* I telefoni nuovi, pero', partiranno col tema. */
+    CONTROLLA(C.tema_servizi_n == 1);
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_free(m);
+    g_free(base);
+}
+
+static void prova_tema_sparito_e_avvio(void)
+{
+    PhCfgTelefono *base = ph_cfg_telefono_nuovo();
+    /* Il tema delle preferenze non c'e' piu': si parte col predefinito, senza errori e senza toccare lo sfondo. */
+    PhCambio *c = nuovo_cambio_tema("non-ce-piu");
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "default") == 0);
+    CONTROLLA(ph_cambio_servizi(c) != NULL && !C.uscito);
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(ph_cambio_servizi(c))->sfondo, &base->sfondo));
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    /* Un tema dell'utente in uso all'avvio: si usa, e lo sfondo del telefono resta quello del profilo. */
+    tema_utente("mio-blu", "name = \"Mio\"\n[wallpaper]\nfrom = \"#102030\"\nto = \"#405060\"\n");
+    c = nuovo_cambio_tema("mio-blu");
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "mio-blu") == 0);
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(ph_cambio_servizi(c))->sfondo, &base->sfondo));
+    /* Sparisce mentre l'app e' aperta: al riavvio interno si torna al predefinito, senza errori. */
+    togli_tema_utente("mio-blu");
+    elenca_telefoni(c);
+    ph_cambio_altro(c);
+    riavvii_fino_a(c, 1);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "default") == 0 && ph_cambio_servizi(c) != NULL);
+    CONTROLLA(strcmp(C.tema_visto, "default") == 0);
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_free(base);
+}
+
+static void prova_tema_durante_riavvio(void)
+{
+    /* Una scelta di tema arrivata con un riavvio in attesa o in corso non si perde: parte a riavvio finito. */
+    PhCambio *c = nuovo_cambio();
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    PhMenuTelefoni *t = g_new0(PhMenuTelefoni, 1);
+    elenca(c, t);
+    ph_cambio_menu_temi_elenca(c, m);
+    ph_cambio_scegli(c, 1);
+    ph_cambio_tema(c, voce_tema(m, "Electric Blue"));
+    riavvii_fino_a(c, 1);
+    ASPETTA(!ph_cambio_tema_in_attesa(c), 4000);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "electric-blue") == 0);
+    CONTROLLA(strcmp(ph_srv_preferenze(ph_cambio_servizi(c))->tema, "electric-blue") == 0); /* nei servizi nuovi, non nei vecchi */
+    ph_cambio_chiudi(c);
+    CONTROLLA(C.creati == C.liberati);
+    ph_cambio_libera(c);
+    g_free(m);
+    g_free(t);
+}
+
+/* Il menu vero: sezione «Tema», clic sul tema (aspetto che cambia), zona che scorre con molti temi. */
+static GtkWidget *trova_scorrevole(GtkWidget *w)
+{
+    for (GtkWidget *f = w; f != NULL; f = gtk_widget_get_next_sibling(f)) {
+        if (GTK_IS_SCROLLED_WINDOW(f))
+            return f;
+        GtkWidget *r = trova_scorrevole(gtk_widget_get_first_child(f));
+        if (r != NULL)
+            return r;
+    }
+    return NULL;
+}
+
+static GtkWidget *trova_dato(GtkWidget *w, const char *chiave, gpointer val)
+{
+    for (GtkWidget *f = w; f != NULL; f = gtk_widget_get_next_sibling(f)) {
+        if (g_object_get_data(G_OBJECT(f), chiave) == val)
+            return f;
+        GtkWidget *r = trova_dato(gtk_widget_get_first_child(f), chiave, val);
+        if (r != NULL)
+            return r;
+    }
+    return NULL;
+}
+
+static int conta_dato(GtkWidget *w, const char *chiave)
+{
+    int n = 0;
+    for (GtkWidget *f = w; f != NULL; f = gtk_widget_get_next_sibling(f)) {
+        if (g_object_get_data(G_OBJECT(f), chiave) != NULL)
+            n++;
+        n += conta_dato(gtk_widget_get_first_child(f), chiave);
+    }
+    return n;
+}
+
+static GtkWidget *trova_testo(GtkWidget *w, const char *testo)
+{
+    for (GtkWidget *f = w; f != NULL; f = gtk_widget_get_next_sibling(f)) {
+        if (GTK_IS_LABEL(f) && strcmp(gtk_label_get_text(GTK_LABEL(f)), testo) == 0)
+            return f;
+        GtkWidget *r = trova_testo(gtk_widget_get_first_child(f), testo);
+        if (r != NULL)
+            return r;
+    }
+    return NULL;
+}
+
+static void prova_tema_menu_widget(void)
+{
+    char nome[64], testo[96];
+    for (int i = 0; i < 25; i++) { /* tanti temi: il menu non deve uscire dallo schermo */
+        snprintf(nome, sizeof nome, "molti-%02d", i);
+        snprintf(testo, sizeof testo, "name = \"Molti %02d\"\n", i);
+        tema_utente(nome, testo);
+    }
+    PhCambio *c = nuovo_cambio();
+    GtkWindow *w = ph_cambio_finestra(c);
+    gtk_window_present(w);
+    ASPETTA(gtk_widget_get_realized(GTK_WIDGET(w)) && gtk_widget_get_mapped(GTK_WIDGET(w)), 4000);
+    GtkWidget *mb = gtk_widget_get_mapped(GTK_WIDGET(w)) ? trova_menu_button(gtk_window_get_titlebar(w)) : NULL;
+    if (mb == NULL) {
+        fprintf(stderr, "prova_cambio: finestra non mostrata: prova del menu dei temi a video saltata\n");
+    } else {
+        gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
+        GtkWidget *pop = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(mb)));
+        GtkWidget *box = gtk_popover_get_child(GTK_POPOVER(pop));
+        ASPETTA(gtk_widget_get_mapped(pop), 4000);
+        /* I telefoni restano 3 + «altro»; i temi sono 28 (3 + 25), in una zona che scorre. */
+        int sens = 0;
+        CONTROLLA(conta_pulsanti(box, &sens) == 5); /* 3 telefoni, «altro», «Import theme…» */
+        CONTROLLA(conta_dato(box, "ph-ossatura-tema") == 28);
+        CONTROLLA(conta_dato(box, "ph-ossatura-importa") == 1); /* «Import theme…» sotto l'elenco */
+        CONTROLLA(trova_testo(box, "Importa tema…") != NULL);
+        GtkWidget *sc = trova_scorrevole(box);
+        CONTROLLA(sc != NULL);
+        if (sc != NULL) {
+            CONTROLLA(gtk_scrolled_window_get_max_content_height(GTK_SCROLLED_WINDOW(sc)) == PH_FINESTRA_MENU_TEMI_ALTEZZA);
+            ASPETTA(gtk_widget_get_height(sc) > 0, 4000);
+            CONTROLLA(gtk_widget_get_height(sc) <= PH_FINESTRA_MENU_TEMI_ALTEZZA);
+        }
+        /* Il tema in uso (default) ha la spunta; clic su un altro. */
+        GtkWidget *voce = trova_dato(box, "ph-ossatura-tema", GSIZE_TO_POINTER(2 + 1)); /* "Electric Blue Dark" */
+        CONTROLLA(voce != NULL && GTK_IS_BUTTON(voce));
+        if (voce != NULL) {
+            gtk_widget_activate(voce);
+            ASPETTA(ph_cambio_tema_in_attesa(c) || strcmp(ph_cambio_tema_corrente(c), "electric-blue-dark") == 0, 4000);
+            ASPETTA(strcmp(ph_cambio_tema_corrente(c), "electric-blue-dark") == 0 && !ph_cambio_tema_in_attesa(c), 4000);
+            CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "electric-blue-dark") == 0);
+            CONTROLLA(!gtk_widget_get_visible(pop)); /* il menu si chiude alla scelta */
+        }
+        /* Alla riapertura la spunta e' sul nuovo. */
+        gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
+        box = gtk_popover_get_child(GTK_POPOVER(pop));
+        GtkWidget *nuova = trova_dato(box, "ph-ossatura-tema", GSIZE_TO_POINTER(2 + 1));
+        /* la riga del tema in uso ha il segno: etichetta e spunta */
+        GtkWidget *riga = nuova != NULL ? gtk_button_get_child(GTK_BUTTON(nuova)) : NULL;
+        CONTROLLA(riga != NULL && gtk_widget_get_last_child(riga) != gtk_widget_get_first_child(riga));
+        gtk_menu_button_popdown(GTK_MENU_BUTTON(mb));
+    }
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    for (int i = 0; i < 25; i++) {
+        snprintf(nome, sizeof nome, "molti-%02d", i);
+        togli_tema_utente(nome);
+    }
+}
+
+/* ---- Importazione di un tema (PIANO §11.9) ------------------------------------------------------ */
+static char *scrivi_scratch(const char *nome, const void *dati, size_t n)
+{
+    char *p = g_build_filename(g_getenv("XDG_CACHE_HOME"), nome, NULL);
+    CONTROLLA(g_file_set_contents(p, dati, (gssize)n, NULL));
+    return p;
+}
+
+/* Gli avvisi a comparsa della shell: un registratore al posto del toast (nelle prove i pezzi della shell non
+ * sono tutti installati). */
+static GString *avvisi_visti;
+static void avviso_registra(void *io, const char *titolo, const char *testo)
+{
+    (void)io;
+    g_string_append_printf(avvisi_visti, "[%s|%s]", titolo, testo);
+}
+static void registra_avvisi_shell(PhShell *sh)
+{
+    PhShellGestoreAvvisi ga = {.io = NULL, .avviso = avviso_registra};
+    ph_shell_registra_avvisi(sh, &ga);
+}
+static void registra_avvisi(PhCambio *c)
+{
+    if (avvisi_visti == NULL)
+        avvisi_visti = g_string_new("");
+    g_string_truncate(avvisi_visti, 0);
+    registra_avvisi_shell(ph_cambio_shell(c));
+}
+static bool avviso_visto(const char *testo)
+{
+    return avvisi_visti != NULL && strstr(avvisi_visti->str, testo) != NULL;
+}
+
+static void importa_finita(PhCambio *c)
+{
+    ASPETTA(ph_cambio_importa_in_corso(c) == 0 && !ph_cambio_tema_in_attesa(c), 6000);
+    CONTROLLA(ph_cambio_importa_in_corso(c) == 0);
+}
+
+static bool esiste_tema_utente(const char *id)
+{
+    char *d = dir_temi();
+    char *f = g_strdup_printf("%s/%s.toml", d, id);
+    bool e = g_file_test(f, G_FILE_TEST_IS_REGULAR);
+    g_free(f);
+    g_free(d);
+    return e;
+}
+
+static void prova_importa_flusso(void)
+{
+    const char *testo = "# mio\nname = \"Importato Blu\"\n[wallpaper]\nfrom = \"#0a1b2c\"\nto = \"#3d4e5f\"\n";
+    char *percorso = scrivi_scratch("Importato Blu.toml", testo, strlen(testo));
+    PhCambio *c = nuovo_cambio();
+    PhServizi *s = ph_cambio_servizi(c);
+    int pb = PREF_SALVATE(), qb = PROFILI_SALVATI();
+    ev_sfondo_n = 0;
+    ph_shell_ascolta(ph_cambio_shell(c), PH_SHELL_EV_SFONDO, su_ev_sfondo, NULL);
+    registra_avvisi(c);
+    ph_cambio_importa(c, percorso);
+    CONTROLLA(ph_cambio_importa_in_corso(c) == 1 && strcmp(ph_cambio_tema_corrente(c), "default") == 0); /* il clic non lavora */
+    importa_finita(c);
+    /* Scritto identico, applicato come una scelta dal menu: tema in uso, preferenza salvata dai servizi, sfondo. */
+    char *d = dir_temi(), *f = g_strdup_printf("%s/importato-blu.toml", d), *letto = NULL;
+    CONTROLLA(g_file_get_contents(f, &letto, NULL, NULL) && strcmp(letto, testo) == 0);
+    g_free(letto);
+    g_free(f);
+    g_free(d);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "importato-blu") == 0 && strcmp(ph_srv_preferenze(s)->tema, "importato-blu") == 0);
+    CONTROLLA(ph_srv_profilo(s)->sfondo.colore_da == 0x0a1b2c && ph_srv_profilo(s)->sfondo.colore_a == 0x3d4e5f && ev_sfondo_n == 1);
+    ASPETTA(PREF_SALVATE() >= pb + 1 && PROFILI_SALVATI() >= qb + 1, 5000);
+    CONTROLLA(PREF_SALVATE() == pb + 1 && PROFILI_SALVATI() == qb + 1);
+    /* Compare nel menu, con la spunta. */
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    ph_cambio_menu_temi_elenca(c, m);
+    CONTROLLA(m->n == 4 && m->voci[voce_tema(m, "Importato Blu")].attivo);
+    /* L'avviso di conferma e' a schermo. */
+    CONTROLLA(avviso_visto("Tema importato"));
+
+    /* Reimportare un file corretto con lo stesso nome SOSTITUISCE il tema. */
+    const char *v2 = "name = \"Importato Blu v2\"\n[wallpaper]\nfrom = \"#111111\"\nto = \"#222222\"\n";
+    char *p2 = scrivi_scratch("importato-blu.toml", v2, strlen(v2));
+    ph_cambio_importa(c, p2);
+    importa_finita(c);
+    ph_cambio_menu_temi_elenca(c, m);
+    CONTROLLA(m->n == 4 && voce_tema(m, "Importato Blu v2") != (size_t)-1 && voce_tema(m, "Importato Blu") == (size_t)-1);
+    CONTROLLA(ph_srv_profilo(s)->sfondo.colore_da == 0x111111);
+
+    /* Un file chiamato come un tema di fabbrica: suffisso, quello di fabbrica intatto. */
+    char *p3 = scrivi_scratch("default.toml", testo, strlen(testo));
+    ph_cambio_importa(c, p3);
+    importa_finita(c);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "default-2") == 0 && esiste_tema_utente("default-2") && !esiste_tema_utente("default"));
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_free(m);
+    g_unlink(percorso); g_unlink(p2); g_unlink(p3);
+    g_free(percorso); g_free(p2); g_free(p3);
+    togli_tema_utente("importato-blu");
+    togli_tema_utente("default-2");
+}
+
+static void prova_importa_rifiuti(void)
+{
+    PhCfgTelefono *base = ph_cfg_telefono_nuovo();
+    PhCambio *c = nuovo_cambio();
+    PhServizi *s = ph_cambio_servizi(c);
+    int pb = PREF_SALVATE();
+    C.tema_servizi_n = 0;
+    registra_avvisi(c);
+    /* Non e' un tema: avviso, nulla scritto, nulla applicato. */
+    char *rotto = scrivi_scratch("rotto.toml", "name = \"R\"\n[dark\n", 17);
+    ph_cambio_importa(c, rotto);
+    importa_finita(c);
+    CONTROLLA(!esiste_tema_utente("rotto") && strcmp(ph_cambio_tema_corrente(c), "default") == 0);
+    CONTROLLA(avviso_visto("Questo file non e' un tema valido"));
+    /* Nessun percorso locale (NULL) e percorso troppo lungo: avviso, nessun lavoro in corso, nulla scritto. */
+    g_string_truncate(avvisi_visti, 0);
+    ph_cambio_importa(c, NULL);
+    CONTROLLA(avviso_visto("Questo file non e' un tema valido") && ph_cambio_importa_in_corso(c) == 0);
+    g_string_truncate(avvisi_visti, 0);
+    {
+        char lungo[1500];
+        memset(lungo, 'a', sizeof lungo - 1);
+        lungo[sizeof lungo - 1] = '\0';
+        ph_cambio_importa(c, lungo);
+        CONTROLLA(avviso_visto("Questo file non e' un tema valido") && ph_cambio_importa_in_corso(c) == 0);
+    }
+    /* Un file che non esiste, una cartella, un FIFO (non deve bloccare), un file oltre 64 KiB. */
+    char *manca = g_build_filename(g_getenv("XDG_CACHE_HOME"), "non-c-e.toml", NULL);
+    ph_cambio_importa(c, manca);
+    importa_finita(c);
+    ph_cambio_importa(c, g_getenv("XDG_CACHE_HOME"));
+    importa_finita(c);
+    char *fifo = g_build_filename(g_getenv("XDG_CACHE_HOME"), "fifo.toml", NULL);
+    CONTROLLA(mkfifo(fifo, 0600) == 0);
+    ph_cambio_importa(c, fifo);
+    importa_finita(c);
+    gsize grande = 64 * 1024 + 1;
+    char *g = g_malloc(grande);
+    memset(g, '\n', grande);
+    memcpy(g, "name = \"G\"\n", 11);
+    char *pg = scrivi_scratch("grande.toml", g, grande);
+    ph_cambio_importa(c, pg);
+    importa_finita(c);
+    CONTROLLA(!esiste_tema_utente("fifo") && !esiste_tema_utente("grande") && !esiste_tema_utente("non-c-e"));
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "default") == 0 && PREF_SALVATE() == pb && C.tema_servizi_n == 0);
+    CONTROLLA(sfondo_uguale(&ph_srv_profilo(s)->sfondo, &base->sfondo));
+
+    /* Scrittura fallita: la cartella di configurazione e' un file. Avviso, nessun tema applicato, nessun file a meta'. */
+    const char *buono = "name = \"B\"\n";
+    char *pb_ = scrivi_scratch("buono.toml", buono, strlen(buono));
+    char *cfg_vero = g_strdup(g_getenv("XDG_CONFIG_HOME"));
+    char *cfg_file = scrivi_scratch("cfg-file", "x", 1);
+    g_setenv("XDG_CONFIG_HOME", cfg_file, TRUE);
+    ph_cambio_importa(c, pb_);
+    importa_finita(c);
+    g_setenv("XDG_CONFIG_HOME", cfg_vero, TRUE);
+    CONTROLLA(avviso_visto("Non riesco a salvare il tema"));
+    CONTROLLA(!esiste_tema_utente("buono") && strcmp(ph_cambio_tema_corrente(c), "default") == 0 && PREF_SALVATE() == pb);
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    g_unlink(rotto); g_unlink(manca); g_unlink(fifo); g_unlink(pg); g_unlink(pb_); g_unlink(cfg_file);
+    g_free(rotto); g_free(manca); g_free(fifo); g_free(g); g_free(pg); g_free(pb_); g_free(cfg_vero); g_free(cfg_file);
+    g_free(base);
+}
+
+/* Chiusura subito dopo la richiesta, prima che il lavoro o la sua risposta siano passati dal ciclo: la risposta
+ * (annullata) non tocca il PhCambio liberato (ASan) e non applica niente. */
+static atomic_bool lavoro_fermo;
+static atomic_bool lavoro_in_attesa;
+static atomic_bool lavoro_finito;
+/* Fase 0: il lavoro aspetta che il test lo liberi; fase 1: ha messo in coda la sua risposta. */
+static void lavoro_trattieni(int fase)
+{
+    if (fase == 1) {
+        atomic_store(&lavoro_finito, true);
+        return;
+    }
+    atomic_store(&lavoro_in_attesa, true);
+    gint64 fine = g_get_monotonic_time() + 8000 * 1000;
+    while (atomic_load(&lavoro_fermo) && g_get_monotonic_time() < fine)
+        g_usleep(500);
+}
+
+static void lavoro_trattieni_inizia(void)
+{
+    atomic_store(&lavoro_fermo, true);
+    atomic_store(&lavoro_in_attesa, false);
+    atomic_store(&lavoro_finito, false);
+    ph_cambio_prova_lavoro = lavoro_trattieni;
+}
+
+/* Libera il lavoro e aspetta (con scadenza) che abbia messo in coda la risposta. */
+static void lavoro_libera_e_aspetta(void)
+{
+    atomic_store(&lavoro_fermo, false);
+    gint64 fine = g_get_monotonic_time() + 8000 * 1000;
+    while (!atomic_load(&lavoro_finito) && g_get_monotonic_time() < fine)
+        g_usleep(500);
+    CONTROLLA(atomic_load(&lavoro_finito));
+}
+
+static void prova_importa_chiusura(void)
+{
+    const char *testo = "name = \"Tardi\"\n";
+    char *percorso = scrivi_scratch("tardi.toml", testo, strlen(testo));
+    PhCambio *c = nuovo_cambio();
+    int pb = PREF_SALVATE();
+    C.tema_servizi_n = 0;
+    unsigned r0 = ph_cambio_prova_risposte;
+    /* Il lavoro e' tenuto fermo finche' il PhCambio non e' stato chiuso E liberato: la risposta arriva dopo. */
+    lavoro_trattieni_inizia();
+    ph_cambio_importa(c, percorso);
+    CONTROLLA(ph_cambio_importa_in_corso(c) == 1);
+    ASPETTA(atomic_load(&lavoro_in_attesa), 4000);
+    CONTROLLA(atomic_load(&lavoro_in_attesa)); /* il lavoro e' partito e sta aspettando */
+    ph_cambio_chiudi(c);
+    ph_cambio_libera(c);
+    lavoro_libera_e_aspetta(); /* ora il lavoro finisce e la sua risposta arriva a un PhCambio che non c'e' piu' */
+    ph_cambio_prova_lavoro = NULL;
+    /* Si aspetta il segnale POSITIVO: la risposta e' passata (annullata), poi si controlla che non abbia fatto nulla. */
+    ASPETTA(ph_cambio_prova_risposte == r0 + 1, 4000);
+    CONTROLLA(ph_cambio_prova_risposte == r0 + 1);
+    CONTROLLA(PREF_SALVATE() == pb && C.tema_servizi_n == 0 && C.creati == C.liberati);
+    g_unlink(percorso);
+    g_free(percorso);
+    togli_tema_utente("tardi");
+}
+
+static void libera_il_lavoro(void) { lavoro_libera_e_aspetta(); }
+
+/* Un riavvio interno mentre l'importazione e' in corso: la risposta arriva A META' del riavvio (la shell non c'e'),
+ * il tema si applica sui servizi nuovi e l'avviso «Theme imported» non si perde: compare con la shell nuova. */
+static void prova_importa_riavvio(void)
+{
+    const char *testo = "name = \"Dopo il riavvio\"\n[wallpaper]\nfrom = \"#010203\"\nto = \"#040506\"\n";
+    char *percorso = scrivi_scratch("dopo.toml", testo, strlen(testo));
+    PhCambio *c = nuovo_cambio();
+    elenca_telefoni(c);
+    unsigned r0 = ph_cambio_prova_risposte;
+    if (avvisi_visti == NULL)
+        avvisi_visti = g_string_new("");
+    g_string_truncate(avvisi_visti, 0);
+    C.registra_su_installa = true; /* la shell NUOVA nasce col registratore: l'avviso si vede li' */
+    lavoro_trattieni_inizia();
+    ph_cambio_importa(c, percorso);
+    ASPETTA(atomic_load(&lavoro_in_attesa), 4000);
+    CONTROLLA(atomic_load(&lavoro_in_attesa));
+    C.su_libera = libera_il_lavoro; /* i servizi vecchi si liberano a riavvio in corso, shell gia' liberata */
+    ph_cambio_scegli(c, 1);
+    riavvii_fino_a(c, 1);
+    C.su_libera = NULL;
+    ph_cambio_prova_lavoro = NULL;
+    importa_finita(c);
+    CONTROLLA(ph_cambio_prova_risposte == r0 + 1);
+    CONTROLLA(strcmp(ph_cambio_tema_corrente(c), "dopo") == 0 && strcmp(ph_srv_preferenze(ph_cambio_servizi(c))->tema, "dopo") == 0);
+    C.registra_su_installa = false;
+    /* L'avviso c'e', una volta sola, sulla shell nuova. */
+    CONTROLLA(avviso_visto("Tema importato") && strstr(strstr(avvisi_visti->str, "Tema importato") + 1, "Tema importato") == NULL);
+    ph_cambio_chiudi(c);
+    CONTROLLA(C.creati == C.liberati);
+    ph_cambio_libera(c);
+    g_unlink(percorso);
+    g_free(percorso);
+    togli_tema_utente("dopo");
+}
+
+#define AVVIA(f) do { fprintf(stderr, "prova_cambio: %s\n", #f); f(); } while (0)
+
 int main(void)
 {
     if (!gtk_init_check()) {
@@ -774,20 +1577,36 @@ int main(void)
     g_setenv("XDG_CACHE_HOME", tmp, TRUE);
     ph_lingua_imposta(PH_LINGUA_IT);
     C.log = g_string_new("");
+    inizia_cattura(); /* il finto scrive i suoi salvataggi su stderr: li contiamo (se qualcosa fallisce si ristampano) */
 
-    prova_ciclo();
-    prova_senza_precedente();
-    prova_chiusura_in_attesa();
-    prova_chiusura_durante();
-    prova_fallimenti();
-    prova_menu_widget();
-    prova_annulla_cablata();
-    prova_riattacca_schermo_intero();
-    prova_striscia_con_menu();
-    prova_menu_chiuso_nel_riavvio();
-    prova_guasto_con_chiusura();
-    prova_perdite();
+    AVVIA(prova_ciclo);
+    AVVIA(prova_senza_precedente);
+    AVVIA(prova_chiusura_in_attesa);
+    AVVIA(prova_chiusura_durante);
+    AVVIA(prova_fallimenti);
+    AVVIA(prova_menu_widget);
+    AVVIA(prova_temi_menu);
+    AVVIA(prova_tema_scelta);
+    AVVIA(prova_tema_ultima_scelta);
+    AVVIA(prova_tema_salvataggio_unico);
+    AVVIA(prova_tema_chiusura_prima_dell_idle);
+    AVVIA(prova_tema_profilo_in_attesa);
+    AVVIA(prova_tema_senza_telefono);
+    AVVIA(prova_tema_sparito_e_avvio);
+    AVVIA(prova_tema_durante_riavvio);
+    AVVIA(prova_tema_menu_widget);
+    AVVIA(prova_importa_flusso);
+    AVVIA(prova_importa_rifiuti);
+    AVVIA(prova_importa_chiusura);
+    AVVIA(prova_importa_riavvio);
+    AVVIA(prova_annulla_cablata);
+    AVVIA(prova_riattacca_schermo_intero);
+    AVVIA(prova_striscia_con_menu);
+    AVVIA(prova_menu_chiuso_nel_riavvio);
+    AVVIA(prova_guasto_con_chiusura);
+    AVVIA(prova_perdite);
 
+    fine_cattura();
     g_string_free(C.log, TRUE);
     char *cmd = g_strdup_printf("rm -rf '%s'", tmp);
     CONTROLLA(system(cmd) == 0);

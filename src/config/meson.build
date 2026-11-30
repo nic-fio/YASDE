@@ -21,12 +21,16 @@ traduzioni_en = custom_target('traduzioni_en', input: en_file, output: 'traduzio
   command: [genera, '@OUTPUT@', '@INPUT@'])
 
 config_lib = static_library('config',
-  [config_base_src, 'config.c', 'profilo.c', 'lingua.c', traduzioni_en],
+  [config_base_src, 'config.c', 'profilo.c', 'lingua.c', 'tema.c', 'tema_fabbrica.c', traduzioni_en],
   include_directories: inc, dependencies: comune_dep)
 config_dep = declare_dependency(link_with: config_lib, include_directories: inc,
   dependencies: comune_dep)
 
 test('config', executable('prova_config', 'prova_config.c', dependencies: config_dep))
+# I temi: la prova legge anche base.css (percorso passato come argomento) per controllare che
+# il tema "default" dia gli stessi valori.
+test('tema', executable('prova_tema', 'prova_tema.c', dependencies: config_dep),
+  args: [meson.project_source_root() / 'src/shell/ossatura/base.css'])
 test('profilo', executable('prova_profilo', 'prova_profilo.c', dependencies: config_dep))
 test('lingua_funzioni', executable('prova_lingua_funzioni',
   ['prova_lingua_funzioni.c', 'lingua.c', 'lingua_testo.c', 'tabella_finta.c'],

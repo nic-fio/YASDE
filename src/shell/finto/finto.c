@@ -478,6 +478,8 @@ static void collegati(PhFinto *f, void *dati)
             if (ph_cfg_telefono_fissa_app(p, f->o.app_note ? "com.whatsapp" : "it.finto.messaggi", NULL) != 0 ||
                 ph_cfg_telefono_fissa_app(p, f->o.app_note ? "com.spotify.music" : "it.finto.calcolatrice", NULL) != 0)
                 fprintf(stderr, "finto: app fissate non impostate\n");
+            if (f->o.ha_sfondo)
+                p->sfondo = f->o.sfondo;
             p->volume = 100;
             f->volume = 100;
             pubblica_volume(f);

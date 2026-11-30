@@ -107,7 +107,7 @@ S8 = p("You can pair more than one phone with YASDE, for example your own and a 
     "The menu lists the paired phones by the name the phone gives itself, with a check mark on the one that is connected. If two phones have the same name, the second is shown with “ (2)” after it, the third with “ (3)”. "
     "Under the list there is " + ui("Connect another phone") + ".",
     "At every start YASDE connects to the phone it used most recently.",
-]) + shot("phone-menu.png", "«FIG» — The phone menu, open in the title bar") + note("the menu never shows serial numbers or network addresses.", "Names only.")
+]) + shot("phone-menu.png", "«FIG» — The phone menu, open in the title bar, with the phones and the themes") + note("the menu never shows serial numbers or network addresses.", "Names only.")
 
 S9 = steps([
     "Open the phone menu and click the name of the other phone. If it is the phone that is already connected, nothing happens.",

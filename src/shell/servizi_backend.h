@@ -231,6 +231,10 @@ void ph_servizi_pubblica_appunti(PhServizi *s, const char *testo);
  * lette dal disco (copiate). */
 void ph_servizi_pubblica_profilo(PhServizi *s, PhCfgTelefono *profilo);
 void ph_servizi_pubblica_preferenze(PhServizi *s, const PhCfgPreferenze *p);
+/* SOLO thread GTK: il backend ha cambiato sul posto il profilo in uso (ph_srv_profilo) fuori da una
+ * pubblicazione: chi ascolta PH_SRV_EV_PROFILO lo rilegge, subito, dentro questa chiamata. Non fa
+ * nulla dopo la chiusura dei servizi. */
+void ph_servizi_avvisa_profilo(PhServizi *s);
 
 /* ---- Chiusura dei lavori (qualunque thread) ---------------------------- */
 bool ph_servizi_lavoro_annullato(PhSrvLavoro *l);

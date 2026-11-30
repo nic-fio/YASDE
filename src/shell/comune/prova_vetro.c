@@ -766,6 +766,61 @@ static void prova_ciclo_di_vita(void)
     g_free(b);
 }
 
+/* ph_shell_tema_applica: l'aspetto cambia subito e un secondo tema sostituisce il primo (un solo provider). */
+static gboolean tick_vuoto(gpointer u)
+{
+    (void)u;
+    return G_SOURCE_CONTINUE;
+}
+
+static bool colore_uguale(GtkWidget *w, unsigned rgb)
+{
+    GdkRGBA c;
+    gtk_widget_get_color(w, &c);
+    return (unsigned)(c.red * 255.0f + 0.5f) == ((rgb >> 16) & 0xff) &&
+           (unsigned)(c.green * 255.0f + 0.5f) == ((rgb >> 8) & 0xff) &&
+           (unsigned)(c.blue * 255.0f + 0.5f) == (rgb & 0xff);
+}
+
+/* Il cambio di provider arriva ai widget nel ciclo: si aspetta il colore atteso, non un numero di
+ * giri, con una scadenza (2 s) alla quale la prova fallisce. */
+static bool colore_e(GtkWidget *w, unsigned rgb)
+{
+    guint tick = g_timeout_add(20, tick_vuoto, NULL); /* risveglia il ciclo anche senza altri eventi */
+    gint64 fine = g_get_monotonic_time() + 2000000;
+    bool ok = colore_uguale(w, rgb);
+    while (!ok && g_get_monotonic_time() < fine) {
+        g_main_context_iteration(NULL, TRUE);
+        ok = colore_uguale(w, rgb);
+    }
+    g_source_remove(tick);
+    return ok;
+}
+
+static void prova_tema_applica(void)
+{
+    ph_shell_comune_risorse();
+    ph_shell_stile_carica("/it/yasde/shell/base.css");
+    GtkWidget *radice = gtk_label_new("x");
+    gtk_widget_add_css_class(radice, "ph-shell");
+    GtkWidget *finestra = gtk_window_new();
+    gtk_window_set_child(GTK_WINDOW(finestra), radice);
+    gtk_window_present(GTK_WINDOW(finestra));
+    PhTema blu, scuro;
+    CONTROLLA(ph_tema_carica("electric-blue", &blu) == 0 && ph_tema_carica("electric-blue-dark", &scuro) == 0);
+    CONTROLLA(colore_e(radice, 0xe6eaf2)); /* senza tema applicato: base.css */
+    ph_shell_tema_applica(&blu);
+    CONTROLLA(colore_e(radice, 0xeaf6ff));
+    ph_shell_tema_applica(&scuro);
+    CONTROLLA(colore_e(radice, 0xeaf6ff));
+    ph_shell_tema_applica(NULL); /* predefinito: torna com'era */
+    CONTROLLA(colore_e(radice, 0xe6eaf2));
+    for (int i = 0; i < 20; i++)
+        ph_shell_tema_applica(i % 2 ? &blu : &scuro); /* ripetuto: nessun accumulo, nessun avviso */
+    ph_shell_tema_applica(NULL);
+    gtk_window_destroy(GTK_WINDOW(finestra));
+}
+
 int main(void)
 {
     if (!gtk_init_check()) {
@@ -779,6 +834,7 @@ int main(void)
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css),
                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
+    prova_tema_applica();
     prova_renderer();
     prova_registrazione();
     prova_albero();

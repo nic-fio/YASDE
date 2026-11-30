@@ -1,6 +1,6 @@
 from build import c, note, p, rif, steps, table, ul, warn
 
-S1 = p("Four common extensions, with the files each one touches. The examples follow the path of an existing feature: the Next alarm widget (message " + c("0x7c") + ", " + c("SVEGLIA") + ", the Italian word for alarm clock) "
+S1 = p("Five common extensions, with the files each one touches. The examples follow the path of an existing feature: the Next alarm widget (message " + c("0x7c") + ", " + c("SVEGLIA") + ", the Italian word for alarm clock) "
        "goes through every layer. Its type " + c("0x7c") + " is taken: the whole range " + c("0x70") + "–" + c("0x7f") + " is fully assigned, so a <b>new</b> message of the same kind needs a free number, for example one of " + c("0x91") + "–" + c("0x9f") + " (already registered to " + c("Dati") + ") or " + c("0x86") + "–" + c("0x8d") + " (the " + c("Controlli") + " range). Contract files (" + c("docs/protocollo.md") + ", " + c("src/*/*.h") + ", " + c("telefono/contratto/") + ", " + c("src/shell/servizi.h") + ", " + c("src/shell/servizi_backend.h") + ", the root " + c("meson.build") + ") are changed by whoever "
        "coordinates the project, not by the piece's author (chapter 18): in a team, a piece's author reports what is missing.", lead=True)
 
@@ -42,6 +42,14 @@ S3 = p("A widget is drawn by the desktop piece (" + c("src/shell/desktop/") + ")
     "<b>Tests.</b> Pure logic in " + c("logica_wx.c") + " and " + c("src/shell/desktop/prova_desktop.c") + "; photograph the demo (" + c("strumenti/foto-demo.sh") + ") and compare it with the mockup.",
 ])
 
+S_COL = p("The look of the program is chosen from theme files (" + rif("Themes") + "). A new color that a theme can change takes three steps, and a piece never writes it by hand.", lead=True) + steps([
+    "Add the variable with its default value to " + c("src/shell/ossatura/base.css") + " (in the block that matches its surface: dark root or " + c("ph-vetro-chiaro") + ") and use it in the piece's CSS with " + c("var(--ph-…)") + ".",
+    "Add ONE line to " + c("src/config/tema_colori.def") + ": " + c("X(NAME, SECTION, \"key-in-the-file\", \"--ph-css-variable\")") + ". The section is " + c("SCURO") + ", " + c("CHIARO") + ", " + c("FINESTRA") + ", " + c("RADICE") + ", " + c("BARRA") + " or " + c("BARRA_SFOCATA") + " (each one is a rule and a section of the file, " + rif("Themes") + "). That is enough for the reader, the style sheet and the test.",
+    "Add the key with the value of " + c("base.css") + " to the text of " + c("default") + " in " + c("src/config/tema_fabbrica.c") + " (it must name every key) and, if the included themes should change it, to them. Then run " + c("strumenti/prova.sh config") + ": the test " + c("tema") + " compares the default theme with " + c("base.css") + " and fails if they differ.",
+    "Never redefine the variable in another CSS of a piece: the sheet of the theme has priority " + c("APPLICATION + 1") + " and would win. A color that is data (an icon, a category) stays in its piece and is not added to the table.",
+    "Update the key tables in the user manual (chapter " + c("ch14_settings.py") + ") and in the configuration chapter, and run " + c("python3 docs/sources/build.py") + " and " + c("python3 docs/sources/build.py --controlla") + ".",
+])
+
 S4 = p("An interface entry is any new text: a label, a hint, a message. The program is English only, so each Italian key in the code needs its English value, or the build's test fails.", lead=True) + steps([
     "Write the text in the code with the Italian literal in " + c("ph_t(\"…\")") + " (or " + c("PH_T_(\"…\")") + " for a literal placed in a table, translated later with " + c("ph_tv") + "). The argument is always a literal. Placeholders are " + c("{name}") + ", composed with " + c("ph_lingua_componi") + ", never with printf.",
     "Add the line " + c("\"italian\" = \"english\"") + " to the piece's file " + c("data/en/shell-<piece>.txt") + " (create it for a new piece: the list of files is read at configuration, so run " + c("meson setup --reconfigure") + "). Same placeholders in both. Check with " + c("grep") + " for an existing key: the shell's mockup texts are all already in "
@@ -64,6 +72,7 @@ CHAPTER = ("Extending YASDE", [
     ("Before you start", S1),
     ("Adding a protocol message on both sides", S2),
     ("Adding a widget", S3),
+    ("Adding a color to the themes", S_COL),
     ("Adding an interface entry with its translation", S4),
     ("Adding a piece", S5),
 ])

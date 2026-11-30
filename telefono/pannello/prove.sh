@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prove del pannello (le lancia telefono/costruisci.sh, cwd = telefono/, dopo aver costruito il jar):
-# 1. prove su JVM delle parti pure: lettore di eventi di input (ProvaEventi), scelta della frequenza (ProvaFrequenze), logica del telefono sveglio (ProvaSveglio), assenza del PC (ProvaAssenza);
+# 1. prove su JVM delle parti pure: lettore di eventi di input (ProvaEventi), scelta della frequenza (ProvaFrequenze), logica del telefono sveglio (ProvaSveglio), assenza del PC (ProvaAssenza), decisione sulle chiamate (ProvaChiamata);
 # 2. costruzione del jar di prova per il telefono: solo ProvaPannello, che NON sta nel jar di produzione.
 #    Si usa insieme al jar completo (vedi prove/prova_pannello.py).
 set -e
@@ -19,6 +19,9 @@ java -classpath classi:classi-prove-pannello/jvm it.yasde.ProvaSveglio
 cp pannello/prove/ProvaAssenza.java.txt classi-prove-pannello/src/ProvaAssenza.java
 javac -Xlint:all -Xlint:-options -Werror -classpath classi -d classi-prove-pannello/jvm classi-prove-pannello/src/ProvaAssenza.java
 java -classpath classi:classi-prove-pannello/jvm it.yasde.ProvaAssenza
+cp pannello/prove/ProvaChiamata.java.txt classi-prove-pannello/src/ProvaChiamata.java
+javac -Xlint:all -Xlint:-options -Werror -classpath classi -d classi-prove-pannello/jvm classi-prove-pannello/src/ProvaChiamata.java
+java -classpath classi:classi-prove-pannello/jvm it.yasde.ProvaChiamata
 cp pannello/prove/ProvaPannello.java.txt classi-prove-pannello/src/ProvaPannello.java
 javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$ANDROID" \
     -classpath "$ANDROID:classi" -d classi-prove-pannello/tel classi-prove-pannello/src/ProvaPannello.java

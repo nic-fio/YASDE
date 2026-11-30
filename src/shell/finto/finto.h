@@ -54,6 +54,9 @@ typedef struct {
     bool aspetto_app;     /* fotogrammi con un'immagine neutra "da app" (rettangoli) invece delle barre */
     bool app_note;        /* SOLO demo (schermate dei manuali): app note con pacchetti e nomi veri, tutti in
                            * data/icone-kora.txt, al posto delle it.finto.*; notifiche e profilo le usano */
+    bool ha_sfondo;       /* SOLO demo (--tema): il profilo del telefono finto parte con `sfondo` (la sfumatura
+                           * di un tema) al posto di quello predefinito */
+    PhCfgSfondo sfondo;
 } PhFintoOpzioni;
 
 /* Come parte il telefono finto (prima connessione, src/shell/connessione/):
@@ -217,6 +220,7 @@ GtkWidget *ph_finto_comandi_nuovi(PhFinto *f);
  *   --misura LxA   misura della finestra (predefinita 1280x800)
  *   --comandi      apre anche la finestrella dei comandi
  *   --dmabuf       fotogrammi in DMA-BUF
+ *   --tema ID      applica il tema ID (config/tema.h) e fa partire il desktop finto con la sua sfumatura
  *   --stato S      come parte il telefono: collegato (predefinito),
  *                  non-abbinato, cerca-noto, cerca-nuovo (PhFintoInizio)
  *   --prova MS     prova automatica: torna 77 (= saltata per meson) se non

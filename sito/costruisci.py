@@ -29,7 +29,9 @@ RADICE = SITO.parent
 PREDEFINITA = SITO / "pubblico"
 USCITA = PREDEFINITA  # fissata in main() dopo i controlli
 CONTRASSEGNO = ".uscita-sito-yasde"  # file vuoto scritto in ogni cartella generata: dice «qui si può svuotare»
-IMG = RADICE / "docs" / "sources" / "img"
+# Le schermate del sito sono una serie a parte, con il tema Electric Blue Dark (sito/schermate/, sorgenti: le stesse scene dei
+# manuali): si rifanno con  TEMA=electric-blue-dark USCITA=sito/schermate docs/sources/img/fai-schermate.sh <nomi>
+IMG = SITO / "schermate"
 TIPI = {".png": "image/png", ".webp": "image/webp"}
 # Immagini incorporate nella pagina come data URI
 IMMAGINI = {}
@@ -92,7 +94,7 @@ def versione():
     m = re.search(r"^project\([^)]*version:\s*'([^']+)'", f.read_text(encoding="utf-8"), re.M | re.S)
     if not m:
         fine("versione non trovata in " + str(f))
-    # meson dice 2.4.0; il prodotto e i nomi dei file usano «2.4»
+    # meson dice per esempio 2.5.0; il prodotto e i nomi dei file usano «2.5»
     return ".".join(m.group(1).split(".")[:2])
 
 

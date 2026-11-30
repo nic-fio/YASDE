@@ -94,7 +94,7 @@ struct PhDesktop {
     unsigned prep_gen;     /* idem per la preparazione di un'immagine scelta */
 
     guint ev_srv[PH_SRV_EV_NUMERO];
-    guint ev_area, ev_nascoste, ev_host, ev_finestre;
+    guint ev_area, ev_nascoste, ev_host, ev_finestre, ev_sfondo;
     GWeakRef finestra;     /* la finestra host (per riallineare gli orologi quando torna attiva) */
     gulong id_root, id_attiva;
     guint timer_ora;

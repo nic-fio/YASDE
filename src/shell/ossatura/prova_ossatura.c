@@ -1,4 +1,5 @@
 /* Prove di logica di shell-ossatura (F-01, 4.8, 4.14), SENZA schermo. */
+#include <errno.h>
 #include <locale.h>
 #include <stdio.h>
 #include <string.h>
@@ -398,6 +399,158 @@ static void prova_menu_telefoni(void)
     g_free(t);
 }
 
+
+static void prova_menu_temi(void)
+{
+    PhTemaVoce v[4];
+    memset(v, 0, sizeof v);
+    const char *id[] = {"default", "electric-blue", "mio", "lungo"};
+    const char *nome[] = {"Default", "Electric Blue", "Mio\x07 tema\n\xe2\x80\xae", ""};
+    for (int i = 0; i < 4; i++) {
+        snprintf(v[i].id, sizeof v[i].id, "%s", id[i]);
+        snprintf(v[i].nome, sizeof v[i].nome, "%s", nome[i]);
+    }
+    PhMenuTemi *m = g_new0(PhMenuTemi, 1);
+    ph_ossatura_menu_temi(v, 4, "electric-blue", "Tema", m);
+    CONTROLLA(m->n == 4);
+    CONTROLLA(!m->voci[0].attivo && m->voci[1].attivo && !m->voci[2].attivo && !m->voci[3].attivo);
+    CONTROLLA(m->voci[0].indice == 0 && m->voci[3].indice == 3);
+    CONTROLLA(strcmp(m->voci[1].etichetta, "Electric Blue") == 0);
+    /* Caratteri di controllo e di direzione: spazi (poi tolti ai bordi). */
+    CONTROLLA(strcmp(m->voci[2].etichetta, "Mio  tema") == 0);
+    /* Nome vuoto: il testo di ripiego. */
+    CONTROLLA(strcmp(m->voci[3].etichetta, "Tema") == 0);
+    /* Nessun tema in uso o id sconosciuto: nessuna spunta. */
+    ph_ossatura_menu_temi(v, 4, "", "Tema", m);
+    CONTROLLA(!m->voci[0].attivo && !m->voci[1].attivo);
+    ph_ossatura_menu_temi(v, 4, NULL, "Tema", m);
+    CONTROLLA(m->n == 4 && !m->voci[0].attivo);
+    ph_ossatura_menu_temi(v, 4, "non-c-e", "Tema", m);
+    CONTROLLA(!m->voci[0].attivo && !m->voci[3].attivo);
+    /* Elenco vuoto o NULL. */
+    ph_ossatura_menu_temi(v, 0, "default", "Tema", m);
+    CONTROLLA(m->n == 0);
+    ph_ossatura_menu_temi(NULL, 4, "default", "Tema", m);
+    CONTROLLA(m->n == 0);
+    /* Utf-8 non valido e nome lunghissimo: sempre dentro l'etichetta, mai oltre. */
+    memset(v[0].nome, 'a', sizeof v[0].nome - 1);
+    v[0].nome[0] = (char)0xff;
+    v[0].nome[sizeof v[0].nome - 1] = '\0';
+    ph_ossatura_menu_temi(v, 1, "default", "Tema", m);
+    CONTROLLA(g_utf8_validate(m->voci[0].etichetta, -1, NULL) && strlen(m->voci[0].etichetta) < sizeof m->voci[0].etichetta);
+    g_free(m);
+}
+
+static void prova_profilo_sfondo_iniziale(void)
+{
+    PhCfgTelefono *p = ph_cfg_telefono_nuovo();
+    PhCfgSfondo tema;
+    memset(&tema, 0, sizeof tema);
+    tema.tipo = PH_CFG_SFONDO_SFUMATO;
+    tema.colore_da = 0x112233;
+    tema.colore_a = 0x445566;
+    tema.direzione = PH_CFG_DIR_VERTICALE;
+    PhCfgSfondo prima = p->sfondo;
+    /* Un telefono che aveva gia' il file: tiene il suo sfondo. */
+    ph_ossatura_profilo_sfondo_iniziale(p, true, &tema);
+    CONTROLLA(p->sfondo.tipo == prima.tipo && p->sfondo.colore_da == prima.colore_da);
+    /* Un telefono mai visto, ma un tema sconosciuto: nulla cambia. */
+    ph_ossatura_profilo_sfondo_iniziale(p, false, NULL);
+    CONTROLLA(p->sfondo.colore_da == prima.colore_da);
+    /* Un telefono mai visto: lo sfondo del tema. */
+    ph_ossatura_profilo_sfondo_iniziale(p, false, &tema);
+    CONTROLLA(p->sfondo.tipo == PH_CFG_SFONDO_SFUMATO && p->sfondo.colore_da == 0x112233 && p->sfondo.colore_a == 0x445566 &&
+              p->sfondo.direzione == PH_CFG_DIR_VERTICALE);
+    ph_ossatura_profilo_sfondo_iniziale(NULL, false, &tema); /* NULL non esplode */
+    ph_cfg_telefono_libera(p);
+}
+
+static void prova_sfondo_attesa(void)
+{
+    PhSfondoAttesa a;
+    memset(&a, 0, sizeof a);
+    PhCfgSfondo x, y, fuori;
+    memset(&x, 0, sizeof x);
+    y = x;
+    x.colore_da = 1;
+    y.colore_da = 2;
+    /* Profilo gia' quello del telefono: si scrive subito, nessuna attesa. */
+    CONTROLLA(ph_sfondo_attesa_chiedi(&a, "A", "A", &x) && !a.attesa);
+    /* Profilo non ancora arrivato (nessuno, o di un altro): in attesa, non si scrive. */
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "", "A", &x) && a.attesa);
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "B", "A", &x) && a.attesa);
+    /* Due scelte di fila: vale l'ultima. */
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "", "A", &y) && a.attesa);
+    /* Arriva il profilo di un altro telefono: nulla gli si applica e l'attesa e' finita. */
+    CONTROLLA(!ph_sfondo_attesa_profilo(&a, "B", &fuori) && !a.attesa);
+    CONTROLLA(!ph_sfondo_attesa_profilo(&a, "A", &fuori)); /* non ritorna */
+    /* Arriva il profilo giusto: lo sfondo dell'ultima scelta, una volta sola. */
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "", "A", &x) && !ph_sfondo_attesa_chiedi(&a, "", "A", &y));
+    CONTROLLA(ph_sfondo_attesa_profilo(&a, "A", &fuori) && fuori.colore_da == 2);
+    CONTROLLA(!ph_sfondo_attesa_profilo(&a, "A", &fuori) && !a.attesa);
+    /* Una scelta con il profilo gia' caricato annulla un'attesa precedente; nessun telefono: la toglie. */
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "", "A", &x) && a.attesa);
+    CONTROLLA(ph_sfondo_attesa_chiedi(&a, "A", "A", &y) && !a.attesa);
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "", "A", &x) && a.attesa);
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "", "", &y) && !a.attesa);
+    CONTROLLA(!ph_sfondo_attesa_chiedi(&a, "", NULL, &y) && !a.attesa);
+    CONTROLLA(!ph_sfondo_attesa_profilo(&a, "A", &fuori));
+}
+
+typedef struct {
+    const char *dati;
+    size_t tot, dati_usati;
+    size_t fallisci_dopo; /* (size_t)-1 = mai */
+    int eintr_ancora;     /* quante volte rispondere EINTR prima di leggere */
+    size_t blocco;
+} LetturaFinta;
+
+static ssize_t lettura_finta(void *u, void *buf, size_t n)
+{
+    LetturaFinta *l = u;
+    if (l->eintr_ancora > 0) {
+        l->eintr_ancora--;
+        errno = EINTR;
+        return -1;
+    }
+    if (l->dati_usati >= l->fallisci_dopo) {
+        errno = EIO;
+        return -1;
+    }
+    size_t resta = l->tot - l->dati_usati;
+    size_t q = n < l->blocco ? n : l->blocco;
+    if (q > resta)
+        q = resta;
+    if (l->fallisci_dopo - l->dati_usati < q)
+        q = l->fallisci_dopo - l->dati_usati;
+    memcpy(buf, l->dati + l->dati_usati, q);
+    l->dati_usati += q;
+    return (ssize_t)q;
+}
+
+static void prova_lettura_limitata(void)
+{
+    const char *testo = "name = \"X\"\nriga = 1\n";
+    char buf[64];
+    size_t n = 99;
+    /* Lettura normale a pezzi, con qualche EINTR: tutto, fine del file. */
+    LetturaFinta l = {testo, strlen(testo), 0, (size_t)-1, 3, 4};
+    CONTROLLA(ph_ossatura_leggi_limitato(lettura_finta, &l, buf, sizeof buf, &n) == 0 && n == strlen(testo) &&
+              memcmp(buf, testo, n) == 0);
+    /* Il limite: ne legge al massimo cap, anche se il file e' piu' lungo. */
+    LetturaFinta l2 = {testo, strlen(testo), 0, (size_t)-1, 0, 5};
+    CONTROLLA(ph_ossatura_leggi_limitato(lettura_finta, &l2, buf, 8, &n) == 0 && n == 8);
+    /* Un errore di lettura a META': -1, NON «fine del file» (il troncato non va importato). */
+    LetturaFinta l3 = {testo, strlen(testo), 0, 11, 0, 4};
+    CONTROLLA(ph_ossatura_leggi_limitato(lettura_finta, &l3, buf, sizeof buf, &n) == -1);
+    /* Errore subito. */
+    LetturaFinta l4 = {testo, strlen(testo), 0, 0, 0, 4};
+    CONTROLLA(ph_ossatura_leggi_limitato(lettura_finta, &l4, buf, sizeof buf, &n) == -1 && n == 0);
+    /* File vuoto: fine subito, nessun errore. */
+    LetturaFinta l5 = {testo, 0, 0, (size_t)-1, 0, 4};
+    CONTROLLA(ph_ossatura_leggi_limitato(lettura_finta, &l5, buf, sizeof buf, &n) == 0 && n == 0);
+}
+
 int main(void)
 {
     ph_risorse_ossatura_register_resource();
@@ -415,6 +568,10 @@ int main(void)
     prova_schermo_spento();
     prova_scala_testo();
     prova_menu_telefoni();
+    prova_menu_temi();
+    prova_profilo_sfondo_iniziale();
+    prova_sfondo_attesa();
+    prova_lettura_limitata();
 #if PH_OSSATURA_SERVIZI_VERI
     prova_conversioni();
 #endif

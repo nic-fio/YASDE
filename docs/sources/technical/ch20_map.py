@@ -73,7 +73,9 @@ GRUPPI = [
         ("lingua.h", "Contract: " + c("ph_t") + " and placeholders"), ("lingua.c", "Active language and lookup"), ("lingua_testo.c", "Placeholder composition and comparison"),
         ("lingua_tabella.h", "Shape of the generated table"), ("genera_traduzioni.c", "Build-time generator of the English table"), ("tabella_finta.c", "Fake table for the language tests"),
         ("prova_config.c", T + " of configuration"), ("prova_lingua.c", "Scan of every " + c("ph_t") + " call in the sources"), ("prova_lingua_funzioni.c", T + " of the language functions"),
-        ("prova_profilo.c", T + " of the measurements file")]),
+        ("prova_profilo.c", T + " of the measurements file"),
+        ("tema.h", "Contract of the themes: file format, error rule, style priority (the table of colors is in tema_colori.def)"), ("tema.c", "Reading of a theme, user's files, list, style sheet"),
+        ("tema_fabbrica.c", "The three included themes, as TOML text"), ("tema_interno.h", "Internal parts of the themes"), ("prova_tema.c", T + " of the themes, also against " + c("base.css"))]),
     grp("Weather", "src/meteo", [
         ("meteo.h", "Contract: forecasts, place search, rules of privacy and frequency"), ("meteo.c", "Requests, cache, frequency rules, request paths"),
         ("analisi.c", "JSON reader for the forecast and the place search"), ("http.c", "Minimal HTTP/1.1 client"), ("tls.c", "HTTPS with OpenSSL: name resolution, connection, certificate check"),
@@ -85,17 +87,17 @@ GRUPPI = [
         ("pezzi.h", "Entry points of the pieces"), ("fotogramma.h", "Includes the neutral frame")]),
     grp("Shell: common piece", "src/shell/comune", [
         ("consegna.c", "Delivery to the GTK thread, monotonic clock, decision log"), ("shell.c", "The shell context: layers, popups, handlers"), ("servizi.c", "Wrapper of a backend: events, snapshots, jobs, cancel"),
-        ("stile.c", "Loading and checking of CSS, icons"), ("vetro.c", "Glass surfaces: registry, blur behind them"), ("prova_vetro.c", T + " of the glass"), ("ascoltatori.c", "Listener lists and the registry of live objects"), ("interno.h", "Internal parts"), ("prova_comune.c", T + " of the common piece")]),
+        ("stile.c", "Loading and checking of CSS, icons, application of the theme"), ("vetro.c", "Glass surfaces: registry, blur behind them"), ("prova_vetro.c", T + " of the glass"), ("ascoltatori.c", "Listener lists and the registry of live objects"), ("interno.h", "Internal parts"), ("prova_comune.c", T + " of the common piece")]),
     grp("Shell: skeleton", "src/shell/ossatura", [
-        ("main.c", "The program's " + c("main")), ("ossatura.c", "Application, startup, ordered shutdown"), ("ossatura.h", "Internal parts"), ("finestra.c", "The host window, full screen, host state, the phone menu button"),
-        ("cambio.c", "Switch of phone: closes the state as at exit and restarts towards another phone in the same window"), ("cambio.h", "Contract of the switch (operations, requests of the menu and of Cancel)"),
+        ("main.c", "The program's " + c("main")), ("ossatura.c", "Application, startup, ordered shutdown"), ("tema_importa.c", "Reading and checking of a theme file chosen by the user (import)"), ("ossatura.h", "Internal parts"), ("finestra.c", "The host window, full screen, host state, the phone menu button"),
+        ("cambio.c", "Switch of phone: closes the state as at exit and restarts towards another phone in the same window; the choice of the theme"), ("cambio.h", "Contract of the switch (operations, requests of the menu and of Cancel)"),
         ("velo.c", "Lock and connection veil"), ("appunti.c", "PC and phone clipboard link"), ("logica.c", "Pure logic: veil content, what covers the shell, host visibility, stream state machine, list of the phone menu"),
         ("logica.h", "Contract of that logic"), ("servizi_veri.c", "Core of the real services: connection, manager thread, pools, profile, shutdown"), ("sv_interno.h", "Internal model of the real services"),
         ("sv_dati.c", "Phone data, state, panel"), ("sv_extra.c", "Calendar, alarm, battery, switches, position"), ("sv_sondaggi.c", "Recent calls, network and media: one thread that reads only what is observed, at fixed rhythms"), ("sv_file.c", "Folder listing, search, folders, thumbnails, reading"),
         ("sv_flussi.c", "Video streams: open, pause, resize, input, screenshot, recording"), ("sv_audio.c", "Audio and volume"), ("sv_tr.c", "The transfer queue's session life"),
         ("sv_abbina.c", "Pairing from the shell"), ("sv_meteo.c", "Weather observation and place search"), ("demo.c", "Demo of the whole shell over the fake backend"),
         ("finti_sotto.c", "Fake lower pieces that sleep like the network"), ("finti_sotto.h", "Contract of those fakes"), ("prova_ossatura.c", T + " of the skeleton's logic"),
-        ("prova_servizi_veri.c", T + " of the real services over fakes"), ("prova_sondaggi_veri.c", T + " of those readings over fake lower pieces, no phone"), ("prova_meteo_veri.c", T + " of the real weather side"),
+        ("prova_servizi_veri.c", T + " of the real services over fakes"), ("prova_sfondo_attesa_veri.c", T + " of the wallpaper of a theme that waits for a profile"), ("prova_sondaggi_veri.c", T + " of those readings over fake lower pieces, no phone"), ("prova_meteo_veri.c", T + " of the real weather side"),
         ("prova_decodifica_avviso.c", T + " of the on-screen warning about CPU video decoding"),
         ("prova_cambio.c", T + " of the switch of phone, with a screen and fake services"), ("prova_telefoni_veri.c", T + " of the real services for the phone menu, over fakes")]),
     grp("Shell: video surface", "src/shell/superficie", [
@@ -174,7 +176,7 @@ GRUPPI = [
         ("appunti/it/yasde/Appunti.java", "Clipboard channel"), ("appunti/it/yasde/Regole.java", "Pure part: message format, never-pass rules, echo suppression"), ("appunti/it/yasde/NascosteAppunti.java", "Hidden APIs of the clipboard"),
         ("appunti/prove.sh", "JVM tests"), ("appunti/prove/prova_appunti.py", "Real-phone test")]),
     grp("Phone: panel and switches", "telefono", [
-        ("pannello/it/yasde/Pannello.java", "Physical panel commands"), ("pannello/it/yasde/TieniSveglio.java", "Keeps the phone awake while the PC is alive"), ("pannello/it/yasde/AssenzaPc.java", "Rule of the PC's absence"),
+        ("pannello/it/yasde/Pannello.java", "Physical panel commands"), ("pannello/it/yasde/ChiamataPannello.java", "Rule of the panel during calls (pure)"), ("pannello/it/yasde/TieniSveglio.java", "Keeps the phone awake while the PC is alive"), ("pannello/it/yasde/AssenzaPc.java", "Rule of the PC's absence"),
         ("pannello/it/yasde/InputFisico.java", "Notices a touch or key on the real screen"), ("pannello/it/yasde/EventiEvdev.java", "Reads kernel input events"), ("pannello/it/yasde/Frequenze.java", "Rate chosen with the panel off"),
         ("pannello/it/yasde/ImpostazioniPannello.java", "System settings through a shell command"), ("pannello/it/yasde/ShellPannello.java", "Shell commands with a real deadline"), ("pannello/it/yasde/NascostePannello.java", "Hidden APIs of the panel"),
         ("pannello/prove.sh", "JVM tests"), ("pannello/prove/prova_pannello.py", "Real-phone test"), ("pannello/prove/prova_sveglio.py", "Real-phone test: staying awake"),

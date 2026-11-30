@@ -518,6 +518,24 @@ static void prova_andata_ritorno(void)
     CONTROLLA(p2.lingua == PH_CFG_LINGUA_EN && !p2.esc_indietro && !p2.avvisi && !p2.scala_automatica &&
               p2.scala == 1.75 && strcmp(p2.cartella_ricevuti, p.cartella_ricevuti) == 0 && p2.widget_nascosti &&
               p2.riapri_dove_eri);
+    /* tema: predefinito "default"; si salva e si rilegge; un id non valido torna "default" */
+    CONTROLLA(strcmp(p.tema, "default") == 0 && strcmp(p2.tema, "default") == 0);
+    {
+        PhCfgPreferenze q;
+        strcpy(p.tema, "electric-blue-dark");
+        ph_buffer_svuota(&b);
+        CONTROLLA(ph_cfg_preferenze_in_testo(&p, &b) == 0 && leggi_pref((char *)b.dati, b.lunghezza, &q, &e) == 0 &&
+                  strcmp(q.tema, "electric-blue-dark") == 0);
+        const char *cattivi[] = {"[shell]\ntema = \"Brutto Tema\"\n", "[shell]\ntema = \"\"\n", "[shell]\ntema = 3\n",
+                                 "[shell]\ntema = \"../x\"\n",
+                                 "[shell]\ntema = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n"};
+        for (size_t i = 0; i < sizeof cattivi / sizeof cattivi[0]; i++)
+            CONTROLLA(leggi_pref(cattivi[i], strlen(cattivi[i]), &q, &e) == 0 && strcmp(q.tema, "default") == 0);
+        strcpy(p.tema, "NON VALIDO");
+        ph_buffer_svuota(&b);
+        CONTROLLA(ph_cfg_preferenze_in_testo(&p, &b) == 0 && strstr((char *)b.dati, "tema = \"default\"") != NULL);
+        strcpy(p.tema, "default");
+    }
     for (int l = 0; l < 3; l++) {
         p.lingua = (PhCfgLingua)l;
         ph_buffer_svuota(&b);

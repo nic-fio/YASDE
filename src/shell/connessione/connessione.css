@@ -3,9 +3,10 @@
  * src/shell/ossatura/base.css (--ph-*) e i valori citati in COMPITO.md.
  * Caricato da ph_shell_stile_carica in ph_connessione_nuova. */
 
-/* Fondo: lo sfondo predefinito del mockup (sfumatura 135°, wallG1 -> wallG2). */
+/* Fondo: lo sfondo predefinito del mockup (sfumatura 135°, wallG1 -> wallG2); i due colori sono quelli del
+ * tema in uso (--ph-sfondo-da e --ph-sfondo-a, base.css e ph_tema_css). */
 .ph-connessione {
-  background-image: linear-gradient(135deg, #0e2638, #1a625f); /* colore-dato: sfondo predefinito del desktop, non tema; resta uguale sotto la carta chiara */
+  background-image: linear-gradient(135deg, var(--ph-sfondo-da), var(--ph-sfondo-a));
 }
 
 .ph-connessione-nome {

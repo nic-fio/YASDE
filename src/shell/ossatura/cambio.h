@@ -40,6 +40,12 @@ typedef struct {
     void (*installa)(void *utente, PhShell *sh);
     /* Elenco dei telefoni abbinati; NULL = ph_cfg_telefoni_carica. 0 riuscito, < 0 errore. */
     int (*elenco)(void *utente, PhCfgTelefoni *t);
+    /* Comunica ai servizi lo sfondo del tema in uso, per il profilo di un telefono mai visto
+     * (PIANO §11.3). NULL = niente. Thread GTK. */
+    void (*tema_servizi)(void *utente, PhServizi *s, const PhCfgSfondo *sfondo);
+    /* Sfondo del tema per il telefono in uso `seriale` (ph_ossatura_servizi_sfondo_telefono): true =
+     * scrivilo subito nel profilo; false = e' in attesa del profilo, ci pensano i servizi. NULL = true. */
+    bool (*sfondo_telefono)(void *utente, PhServizi *s, const char *seriale, const PhCfgSfondo *sfondo);
     /* Non si riesce a continuare (nessun servizio si crea piu'): l'app deve chiudersi. */
     void (*esci)(void *utente);
     void *utente;
@@ -78,6 +84,46 @@ void ph_cambio_altro(PhCambio *c);
 void ph_cambio_annulla(PhCambio *c);
 /* Riempie il menu come all'apertura (rilegge l'elenco e lo tiene per ph_cambio_scegli). */
 void ph_cambio_menu_elenca(PhCambio *c, PhMenuTelefoni *m);
+
+/* ---- Temi (PIANO §11, fase 2) ---------------------------------------------------------
+ * Il tema in uso e' pref.tema (id). All'avvio e dopo ogni riavvio si carica e si applica PRIMA che
+ * la finestra si veda (id sparito = predefinito, senza errori a schermo); l'avvio NON tocca lo
+ * sfondo dei telefoni. Una scelta dal menu:
+ *  a) l'aspetto cambia subito (ph_shell_tema_applica);
+ *  b) l'id va nelle preferenze correnti dei servizi e si salva con ph_srv_preferenze_salva: UN solo
+ *     scrittore (la coda dei servizi, fuori dal thread GTK, con i suoi controlli e il suo registro
+ *     degli errori); se il salvataggio fallisce il tema resta applicato per la sessione;
+ *  c) se un telefono e' in uso (telefono_attivo non vuoto) e il suo profilo e' gia' caricato, il profilo
+ *     prende lo sfondo del tema (ph_srv_profilo + ph_srv_profilo_salva: lo stesso percorso di «Change
+ *     wallpaper…») e la shell emette PH_SHELL_EV_SFONDO perche' il desktop lo riapplichi. Se il profilo non
+ *     e' ancora arrivato lo sfondo resta in attesa nei servizi (ops.sfondo_telefono) e vale per quel
+ *     telefono appena arriva. Nessun telefono in uso: solo a) e b).
+ * Il clic non fa lavoro: mette in coda un giro idle (l'ultima scelta vince; durante un riavvio la
+ * scelta aspetta che sia finito). */
+/* Riempie il menu dei temi come all'apertura (rilegge la cartella e tiene l'elenco per ph_cambio_tema). */
+void ph_cambio_menu_temi_elenca(PhCambio *c, PhMenuTemi *m);
+/* Un clic sul tema indice dell'elenco mostrato nel menu. */
+void ph_cambio_tema(PhCambio *c, size_t indice);
+/* Importa un tema da un file scelto dall'utente (menu «Import theme…», PIANO §11.9): la lettura (al
+ * massimo 64 KiB + 1 byte, solo file normali), il controllo e la scrittura in <config>/themes/<id>.toml
+ * stanno in un thread di lavoro (ph_ossatura_tema_importa_file), mai nel clic. A riuscita: avviso
+ * «Theme imported» e il tema si applica come una scelta dal menu (ph_cambio_tema: aspetto, preferenza
+ * salvata dai servizi, sfondo del telefono in uso con le sue regole di attesa). Non valido: avviso, nulla
+ * scritto, nulla applicato; scrittura fallita: avviso, nulla applicato. La risposta puo' arrivare dopo un
+ * riavvio (vale lo stesso) o dopo la chiusura (ph_cambio_chiudi / ph_cambio_libera la annullano: nessuna
+ * callback tocca piu' il PhCambio). */
+void ph_cambio_importa(PhCambio *c, const char *percorso);
+/* Solo per le prove: chiamata dal thread di lavoro con fase 0 prima di cominciare l'importazione (puo' tenerlo
+ * fermo) e con fase 1 dopo aver messo in coda la risposta. */
+extern void (*ph_cambio_prova_lavoro)(int fase);
+/* Solo per le prove: risposte di importazione arrivate al thread GTK (anche quelle annullate). */
+extern unsigned ph_cambio_prova_risposte;
+/* Importazioni in corso (per la prova). */
+unsigned ph_cambio_importa_in_corso(PhCambio *c);
+/* Id del tema in uso (mai NULL; vale fino alla prossima chiamata che lo cambia). */
+const char *ph_cambio_tema_corrente(PhCambio *c);
+/* Una scelta di tema e' in attesa o in corso (per la prova). */
+bool ph_cambio_tema_in_attesa(PhCambio *c);
 
 /* Un riavvio e' in attesa o in corso. */
 bool ph_cambio_occupato(PhCambio *c);

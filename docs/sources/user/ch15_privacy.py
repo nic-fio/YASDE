@@ -6,7 +6,7 @@ from build import c, note, p, rif, table, tip, ui, ul, warn
 S1 = p("YASDE installs nothing on the phone and needs no root. Everything below is temporary and is undone when YASDE closes, except where the table says otherwise; if the connection is cut, at the latest at the next start of YASDE.", lead=True) + \
     table(["What", "Why", "How it is undone"], [
         ["A small program run from the files " + c("/data/local/tmp/yasde-<code>.jar") + " and a helper script " + c("yasde-custode-<number>.sh") + " in the phone's temporary folder", "It reads the screen, sound, notifications and so on for the PC.", "Both files are removed when YASDE closes."],
-        ["The physical panel is turned off", "So the phone stays dark while you work on the PC.", "Turned on when you touch the phone, at a call, with the switch, when YASDE closes, or after 30 minutes without the PC."],
+        ["The physical panel is turned off", "So the phone stays dark while you work on the PC.", "Turned on when you touch the phone, at an incoming call, with the switch, when YASDE closes, or after 30 minutes without the PC."],
         ["The screen timeout is set to its maximum", "So the apps keep receiving input while the panel is off.", "Your value is put back, if the setting still has YASDE's value."],
         ["The minimum screen refresh rate may be raised (only on some phones)", "So video stays smooth with the panel off.", "Your value is put back."],
         ["The media volume is raised to the maximum", "So apps start their sound (" + rif("What happens to the phone's volume") + ").", "Your value is put back, unless you changed it meanwhile."],

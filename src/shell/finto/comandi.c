@@ -261,6 +261,7 @@ int ph_finto_demo(int argc, char **argv, const char *titolo, PhFintoInstalla ins
     int larg = 1280, alt = 800, prova_ms = -1;
     bool comandi = false, dmabuf = false;
     int inizio = PH_FINTO_INIZIO_COLLEGATO;
+    const char *id_tema = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--misura") == 0 && i + 1 < argc) {
             if (sscanf(argv[++i], "%dx%d", &larg, &alt) != 2 || larg < 320 || alt < 240) {
@@ -285,10 +286,12 @@ int ph_finto_demo(int argc, char **argv, const char *titolo, PhFintoInstalla ins
                 fprintf(stderr, "--stato: collegato, non-abbinato, cerca-noto o cerca-nuovo\n");
                 return 2;
             }
+        } else if (strcmp(argv[i], "--tema") == 0 && i + 1 < argc) {
+            id_tema = argv[++i];
         } else if (strcmp(argv[i], "--prova") == 0 && i + 1 < argc) {
             prova_ms = atoi(argv[++i]);
         } else {
-            fprintf(stderr, "uso: %s [--misura LxA] [--comandi] [--dmabuf] [--stato S] [--prova MS]\n", argv[0]);
+            fprintf(stderr, "uso: %s [--misura LxA] [--comandi] [--dmabuf] [--stato S] [--tema ID] [--prova MS]\n", argv[0]);
             return 2;
         }
     }
@@ -302,16 +305,25 @@ int ph_finto_demo(int argc, char **argv, const char *titolo, PhFintoInstalla ins
     }
     PhFintoOpzioni o = {.dmabuf = dmabuf, .notifiche_ogni_s = prova_ms >= 0 ? -1 : 0,
                         .ritardo_ms = prova_ms >= 0 ? 20 : 0, .inizio = inizio};
+    PhTema tema;
+    if (id_tema != NULL) {
+        if (ph_tema_carica(id_tema, &tema) != 0)
+            fprintf(stderr, "--tema: \"%s\" non c'e' o non e' valido: uso il predefinito\n", id_tema);
+        o.ha_sfondo = true;
+        o.sfondo = tema.sfondo;
+    }
     Demo d = {0};
     d.f = ph_finto_nuovo(&o);
     if (d.f == NULL)
         return 1;
     PhShell *sh = ph_shell_nuova(ph_finto_servizi(d.f));
+    if (id_tema != NULL)
+        ph_shell_tema_applica(&tema);
 
     /* Sfondo predefinito del mockup sotto a tutto: il desktop, se c'e', mette
      * il suo sopra (stesso strato, aggiunto dopo). */
     GtkCssProvider *css = gtk_css_provider_new();
-    gtk_css_provider_load_from_string(css, ".ph-finto-sfondo { background-image: linear-gradient(135deg, #0e2638, #1a625f); }");
+    gtk_css_provider_load_from_string(css, ".ph-finto-sfondo { background-image: linear-gradient(135deg, var(--ph-sfondo-da), var(--ph-sfondo-a)); }");
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css),
                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(css);
@@ -322,7 +334,7 @@ int ph_finto_demo(int argc, char **argv, const char *titolo, PhFintoInstalla ins
     ph_shell_strato_aggiungi(sh, PH_STRATO_DESKTOP, sfondo);
 
     GtkWidget *win = gtk_window_new();
-    gtk_window_set_title(GTK_WINDOW(win), titolo != NULL ? titolo : "YASDE 2.4 - demo");
+    gtk_window_set_title(GTK_WINDOW(win), titolo != NULL ? titolo : "YASDE 2.5 - demo");
     gtk_window_set_default_size(GTK_WINDOW(win), larg, alt);
     gtk_window_set_child(GTK_WINDOW(win), ph_shell_radice(sh));
     GtkEventController *k = gtk_event_controller_key_new();

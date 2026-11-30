@@ -663,6 +663,14 @@ static void avviso_finestre(PhShell *sh, PhShellEvento ev, void *utente)
     ph_dsk_widget_evento(utente, PH_DSK_EV_FINESTRE); /* App frequenti: aperture contate */
 }
 
+/* Lo sfondo del profilo e' stato cambiato da fuori (tema scelto dal menu): si riapplica. */
+static void avviso_sfondo(PhShell *sh, PhShellEvento ev, void *utente)
+{
+    (void)sh;
+    (void)ev;
+    ph_dsk_sfondo_applica(utente);
+}
+
 static void avviso_nascoste(PhShell *sh, PhShellEvento ev, void *utente)
 {
     (void)sh;
@@ -749,6 +757,7 @@ static void radice_distrutta(GtkWidget *w, gpointer dati)
     ph_shell_smetti(d->sh, d->ev_nascoste);
     ph_shell_smetti(d->sh, d->ev_host);
     ph_shell_smetti(d->sh, d->ev_finestre);
+    ph_shell_smetti(d->sh, d->ev_sfondo);
     {
         /* Il gestore sulla finestra (puo' vivere piu' della radice) si toglie prima di tutto. */
         GtkWindow *f = g_weak_ref_get(&d->finestra);
@@ -847,6 +856,7 @@ void ph_desktop_installa(PhShell *sh)
     d->ev_nascoste = ph_shell_ascolta(sh, PH_SHELL_EV_NASCOSTE, avviso_nascoste, d);
     d->ev_host = ph_shell_ascolta(sh, PH_SHELL_EV_HOST, avviso_host, d);
     d->ev_finestre = ph_shell_ascolta(sh, PH_SHELL_EV_FINESTRE, avviso_finestre, d);
+    d->ev_sfondo = ph_shell_ascolta(sh, PH_SHELL_EV_SFONDO, avviso_sfondo, d);
 
     /* strati_dispose stacca i figli PRIMA del "destroy" della radice: un riferimento
      * tiene vivi i widget finche' esistono i nostri ascolti. */

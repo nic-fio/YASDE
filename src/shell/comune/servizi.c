@@ -546,6 +546,13 @@ void ph_servizi_pubblica_profilo(PhServizi *s, PhCfgTelefono *profilo)
     pub_manda(u);
 }
 
+void ph_servizi_avvisa_profilo(PhServizi *s)
+{
+    if (s == NULL || chiusi(s))
+        return;
+    emetti(s, PH_SRV_EV_PROFILO, NULL);
+}
+
 void ph_servizi_pubblica_preferenze(PhServizi *s, const PhCfgPreferenze *p)
 {
     Pub *u = pub_nuova(s, PUB_PREFERENZE);

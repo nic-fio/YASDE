@@ -355,3 +355,48 @@ void ph_ossatura_menu_telefoni(const PhCfgTelefoni *t, const char *attivo, bool 
     /* Senza telefoni abbinati la scheda e' gia' quella della prima installazione. */
     m->altro_attiva = m->n > 0 && !modo_altro;
 }
+
+void ph_ossatura_menu_temi(const PhTemaVoce *voci, size_t n, const char *attivo, const char *nome_vuoto,
+                           PhMenuTemi *m)
+{
+    m->n = 0;
+    if (voci == NULL)
+        return;
+    for (size_t i = 0; i < n && m->n < PH_TEMA_MAX; i++) {
+        PhVoceTema *v = &m->voci[m->n];
+        nome_pulito(voci[i].nome, nome_vuoto, v->etichetta, sizeof v->etichetta);
+        v->attivo = attivo != NULL && attivo[0] != '\0' && strcmp(attivo, voci[i].id) == 0;
+        v->indice = i;
+        m->n++;
+    }
+}
+
+void ph_ossatura_profilo_sfondo_iniziale(PhCfgTelefono *p, bool esisteva, const PhCfgSfondo *sfondo_tema)
+{
+    if (p == NULL || esisteva || sfondo_tema == NULL)
+        return;
+    p->sfondo = *sfondo_tema;
+}
+
+bool ph_sfondo_attesa_chiedi(PhSfondoAttesa *a, const char *caricato, const char *seriale,
+                             const PhCfgSfondo *sfondo)
+{
+    a->attesa = false;
+    if (seriale == NULL || seriale[0] == '\0' || sfondo == NULL)
+        return false;
+    if (caricato != NULL && strcmp(caricato, seriale) == 0)
+        return true;
+    a->attesa = true;
+    g_strlcpy(a->seriale, seriale, sizeof a->seriale);
+    a->sfondo = *sfondo;
+    return false;
+}
+
+bool ph_sfondo_attesa_profilo(PhSfondoAttesa *a, const char *arrivato, PhCfgSfondo *out)
+{
+    bool per_lui = a->attesa && arrivato != NULL && strcmp(a->seriale, arrivato) == 0;
+    if (per_lui)
+        *out = a->sfondo;
+    a->attesa = false;
+    return per_lui;
+}

@@ -79,6 +79,7 @@ typedef struct {
     atomic_bool m_chiedi_rifiuta, m_cerca_rifiuta, m_nuovo_rifiuta;
     atomic_int m_chiedi_dopo_chiudi;       /* chiamate a ph_meteo_* con l'oggetto chiuso (errore) */
     atomic_bool m_chiedi_gate, m_chiedi_in_corso; /* ph_meteo_chiedi aspetta all'ingresso / e' fermo li' */
+    atomic_bool seriale_vuoto;             /* il prossimo prestito e' di un telefono senza numero di serie ("") */
     atomic_bool altro_seriale;             /* il prossimo prestito e' di un altro telefono (valori finti) */
     char m_cerca_testo[80];                /* solo prova: ultimo testo cercato */
     /* Chiamate, rete, media (27 nov): letture e comandi. *_esito: 0 ok, 1 non disponibile, 2 permesso

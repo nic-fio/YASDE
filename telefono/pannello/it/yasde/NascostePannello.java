@@ -346,12 +346,21 @@ final class NascostePannello {
     /**
      * TelephonyManager.getCallState() (0 libero, 1 squilla, 2 in conversazione), sul contesto mascherato.
      * E' deprecato per le app (serve un permesso che le app non hanno) ma la shell lo puo' chiamare:
-     * misurato, ritorna 0 a telefono libero.
+     * misurato, ritorna 0 a telefono libero. Per la chiamata finta delle prove: 1 se il file comincia con «1»
+     * (squilla), 2 se esiste altrimenti.
      */
     @SuppressWarnings("deprecation")
-    static synchronized boolean inChiamata() {
+    static synchronized int statoChiamata() {
         java.io.File finta = chiamataFinta;
-        if (finta != null) return finta.exists();
+        if (finta != null) {
+            if (!finta.exists()) return 0;
+            try {
+                byte[] b = java.nio.file.Files.readAllBytes(finta.toPath());
+                return b.length > 0 && b[0] == '1' ? 1 : 2;
+            } catch (java.io.IOException e) {
+                return 2;
+            }
+        }
         try {
             if (gestoreTelefonia == null) {
                 Constructor<android.telephony.TelephonyManager> c =
@@ -359,8 +368,7 @@ final class NascostePannello {
                 c.setAccessible(true);
                 gestoreTelefonia = c.newInstance(contesto());
             }
-            return ((android.telephony.TelephonyManager) gestoreTelefonia).getCallState()
-                != android.telephony.TelephonyManager.CALL_STATE_IDLE;
+            return ((android.telephony.TelephonyManager) gestoreTelefonia).getCallState();
         } catch (IllegalStateException e) {
             throw e;
         } catch (Throwable t) {
@@ -374,7 +382,7 @@ final class NascostePannello {
     /** Etichetta con cui il wake lock compare in `dumpsys power`: la prova sul telefono lo riconosce da qui. */
     static final String ETICHETTA_SVEGLIO = "yasde-sveglio";
 
-    // Un lock a parte (non il lock di classe di interattivo/bloccato/inChiamata/contesto): una presa o un rilascio
+    // Un lock a parte (non il lock di classe di interattivo/bloccato/statoChiamata/contesto): una presa o un rilascio
     // bloccati nel sistema non devono fermare il controllo del pannello.
     private static final Object serraturaSveglio = new Object();
     private static Binder testimoneSveglio; // il token del wake lock: se il processo muore il sistema lo rilascia da solo

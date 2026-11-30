@@ -5,9 +5,13 @@
  * ricerche, appunti e coda dei trasferimenti si chiudono prima; il flusso
  * diventa PERSO e al ritorno si riapre da solo; chiudere con richieste in
  * corso non lascia nulla appeso. */
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#include <glib/gstdio.h>
 
 #include "config/lingua.h"
 #include "finti_sotto.h"
@@ -431,6 +435,43 @@ int main(void)
         return 1;
     }
 
+    /* Sfondo del tema in uso (PIANO §11): il telefono, mai visto (nessun file del profilo), parte con quello. */
+    PhCfgSfondo sfondo_tema;
+    memset(&sfondo_tema, 0, sizeof sfondo_tema);
+    sfondo_tema.tipo = PH_CFG_SFONDO_SFUMATO;
+    sfondo_tema.colore_da = 0x123456;
+    sfondo_tema.colore_a = 0x654321;
+    sfondo_tema.direzione = PH_CFG_DIR_VERTICALE;
+    ph_ossatura_servizi_tema_sfondo(s, &sfondo_tema);
+
+    /* Preferenze non salvabili (qui pref_salvabile e' false: file illeggibile in modo grave): il salvataggio
+     * dei servizi (l'unico scrittore, anche per il tema) non scrive e lo dice nel registro. */
+    {
+        char *nome = g_build_filename(tmp, "cattura-stderr.txt", NULL);
+        fflush(stderr);
+        int vero = dup(2), fd = open(nome, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        CONTROLLA(vero >= 0 && fd >= 0);
+        dup2(fd, 2);
+        ph_srv_preferenze_salva(s);
+        char *t = NULL;
+        bool visto = false;
+        gint64 fine = g_get_monotonic_time() + 5000 * 1000;
+        while (!visto && g_get_monotonic_time() < fine) {
+            while (g_main_context_iteration(NULL, FALSE)) {}
+            visto = g_file_get_contents(nome, &t, NULL, NULL) && strstr(t, "preferenze non salvate") != NULL;
+            g_free(t);
+            t = NULL;
+            g_usleep(1000);
+        }
+        fflush(stderr);
+        dup2(vero, 2);
+        close(vero);
+        close(fd);
+        g_unlink(nome);
+        g_free(nome);
+        CONTROLLA(visto);
+    }
+
     /* ---- Collegamento: lo stato arriva sul thread GTK; sessione, app, notifiche. */
     /* ---- Prima connessione, senza alcun telefono abbinato. */
     PhSrvCollegamento cc;
@@ -544,6 +585,12 @@ int main(void)
     PhSrvVolume v;
     ph_srv_volume(s, &v);
     CONTROLLA(v.volume == 100); /* il profilo predefinito */
+    /* Telefono mai visto: il profilo parte con lo sfondo del tema, il resto predefinito. */
+    {
+        PhCfgTelefono *pt = ph_srv_profilo(s);
+        CONTROLLA(pt->sfondo.tipo == PH_CFG_SFONDO_SFUMATO && pt->sfondo.colore_da == 0x123456 &&
+                  pt->sfondo.colore_a == 0x654321 && pt->sfondo.direzione == PH_CFG_DIR_VERTICALE);
+    }
 
     /* ---- Nessuna chiamata blocca il thread GTK. */
     INIZIO(); ph_srv_tel_elenca(s, "/sdcard", NULL, cb_elenco, NULL); FINE_VELOCE("tel_elenca");
@@ -902,6 +949,22 @@ int main(void)
               es_batt == PH_SRV_ESITO_NON_COLLEGATO && es_f2 == PH_SRV_ESITO_NON_COLLEGATO);
 
     /* ---- Ritorno: nuova sessione, coda ripresa, flusso riaperto da solo. */
+    /* Sfondo di un tema scelto per il telefono R5CT0000001 PRIMA che il suo profilo sia arrivato (qui ne e'
+     * caricato un altro): resta in attesa. Prima ne era stato chiesto uno per un altro telefono: l'ultima
+     * richiesta vince, e il telefono sbagliato non riceve nulla. */
+    PhCfgSfondo sf_altro, sf_att;
+    memset(&sf_altro, 0, sizeof sf_altro);
+    sf_altro.tipo = PH_CFG_SFONDO_SFUMATO;
+    sf_altro.colore_da = 0x0a0b0c;
+    sf_att = sf_altro;
+    sf_att.colore_da = 0xabcdef;
+    sf_att.colore_a = 0xfedcba;
+    sf_att.direzione = PH_CFG_DIR_ORIZZONTALE;
+    CONTROLLA(!ph_ossatura_servizi_sfondo_telefono(s, "R5CT0000009", &sf_altro));
+    CONTROLLA(!ph_ossatura_servizi_sfondo_telefono(s, "R5CT0000001", &sf_att));
+    CONTROLLA(!ph_ossatura_servizi_sfondo_telefono(s, "", &sf_att)); /* nessun telefono: nulla da tenere */
+    CONTROLLA(!ph_ossatura_servizi_sfondo_telefono(s, "R5CT0000001", &sf_att));
+    atomic_store(&finti.altro_seriale, true);
     finti.connesso = true;
     fuoco(0, PH_COL_COLLEGATO);
     ASPETTA(atomic_load(&finti.presti) == 1 && ev_ripreso == 1, 6000);
@@ -913,6 +976,26 @@ int main(void)
     CONTROLLA(atomic_load(&finti.apri_pagina) == 0); /* la riapertura dopo la caduta e' normale */
     CONTROLLA(atomic_load(&finti.apri_dens) == 280); /* riaperto con l'ultima densita' chiesta, anche a flusso PERSO */
     CONTROLLA(numero_app(s) == 2);
+    /* Il profilo del telefono arrivato dopo la scelta ha preso lo sfondo in attesa, e lo ha salvato. */
+    ASPETTA(ph_srv_profilo(s)->sfondo.colore_da == 0xabcdef, 4000);
+    CONTROLLA(ph_srv_profilo(s)->sfondo.colore_da == 0xabcdef && ph_srv_profilo(s)->sfondo.colore_a == 0xfedcba &&
+              ph_srv_profilo(s)->sfondo.direzione == PH_CFG_DIR_ORIZZONTALE);
+    atomic_store(&finti.altro_seriale, false);
+    {
+        PhCfgTelefono *su_disco = ph_cfg_telefono_nuovo();
+        bool salvato = false;
+        gint64 fine = g_get_monotonic_time() + 6000 * 1000;
+        while (!salvato && g_get_monotonic_time() < fine) {
+            while (g_main_context_iteration(NULL, FALSE)) {}
+            PhErrore er = {{0}};
+            salvato = ph_cfg_telefono_carica("R5CT0000001", su_disco, &er) == 0 && su_disco->sfondo.colore_da == 0xabcdef;
+            g_usleep(1000);
+        }
+        CONTROLLA(salvato);
+        ph_cfg_telefono_libera(su_disco);
+    }
+    /* Ora il profilo del telefono in uso c'e': la scelta si scrive subito (true) e nessuna attesa resta. */
+    CONTROLLA(ph_ossatura_servizi_sfondo_telefono(s, "R5CT0000001", &sf_altro));
     /* Riconnessione: l'osservazione dei controlli riparte da sola e lo stato si ripubblica. */
     ASPETTA(atomic_load(&finti.ctl_ascolti) == 3 && finti.ctl_cb != NULL, 4000);
     CONTROLLA(atomic_load(&finti.ctl_ascolti) == 3 && finti.ctl_cb != NULL);
@@ -1311,6 +1394,8 @@ int main(void)
     int n_abb_prima = n_abb;
     fuoco_ex(PH_COL_NON_ABBINATO, "x", 0, false);
     ph_srv_abbina(s, "123456", NULL, 0, NULL, cb_abb, NULL);
+    /* Chiusura dei servizi con uno sfondo in attesa: nessun effetto (ASan). */
+    CONTROLLA(!ph_ossatura_servizi_sfondo_telefono(s, "R5CT0000009", &sf_altro));
     INIZIO();
     ph_servizi_libera(s);
     /* La chiusura non manda PANNELLO_IMPOSTA: il telefono torna com'era col ripristino lato telefono

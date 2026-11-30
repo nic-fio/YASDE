@@ -149,6 +149,17 @@ struct Sv {
     char seriale_voluto[PH_CFG_LUN_SERIALE];
     bool telefono_nuovo;
     bool pref_ok;
+    /* Sfondo del tema in uso (PIANO §11): il profilo di un telefono mai visto parte con questo. Lo
+     * scrive il thread GTK (creazione, scelta di un tema), lo legge il gestore: tema_m. */
+    GMutex tema_m;
+    bool ha_sfondo_tema;
+    PhCfgSfondo sfondo_tema;
+    PhSfondoAttesa sfondo_attesa; /* sfondo del tema che aspetta il profilo del telefono in uso (tema_m) */
+    /* Profili in viaggio (tema_m): da quando il gestore comincia a leggerne uno a quando il thread GTK
+     * ha impostato seriale_gtk (cambio_seriale_applica, o la sua liberazione se la consegna salta).
+     * Finche' e' > 0 il profilo che il thread GTK vede sta per essere sostituito: uno sfondo di tema
+     * non si scrive li', si mette in attesa; l'ultimo arrivo svuota l'attesa. */
+    unsigned profili_in_arrivo;
 
     /* Thread di lavoro. Ogni pool ha un ruolo (sv_core.c, sv_lavoro). */
     GThreadPool *p_lavori;     /* cartelle, ricerche, miniature, ... (piu' thread) */
@@ -212,6 +223,7 @@ uint64_t sv_sessione_id(Sv *sv);
 /* Solo per le prove: chiamata dal gestore dopo ogni evento gestito (NULL nel
  * programma). Serve ad aspettare un segnale invece di dormire. */
 extern void (*sv_prova_evento_gestito)(void);
+extern atomic_int sv_prova_profili_salvati; /* solo per le prove */
 /* Idem: chiamata da ridim_lavoro dopo aver deciso (applicato o ricordato). */
 extern void (*sv_prova_ridim_fatto)(void);
 extern void (*sv_prova_pagina_fatto)(int esito); /* solo prove: 0 riuscita, -1 rifiutata, 1 non mandata */

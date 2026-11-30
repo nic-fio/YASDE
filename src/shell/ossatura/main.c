@@ -1,4 +1,4 @@
-/* Il programma YASDE 2.4 (lo fa l'ossatura). */
+/* Il programma YASDE 2.5 (lo fa l'ossatura). */
 #include "ossatura.h"
 
 int main(int argc, char **argv)

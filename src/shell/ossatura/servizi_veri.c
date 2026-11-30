@@ -22,6 +22,7 @@ void sv_rif_lascia(Sv *sv)
     g_cond_clear(&sv->cv);
     g_mutex_clear(&sv->tm);
     g_mutex_clear(&sv->am);
+    g_mutex_clear(&sv->tema_m);
     g_mutex_clear(&sv->ctl_m);
     g_mutex_clear(&sv->abb_m);
     sv_meteo_libera(sv);
@@ -71,7 +72,7 @@ void sv_lavoro(Sv *sv, GThreadPool *pool, SvFn fn, void *dati)
         if (t != NULL)
             g_thread_unref(t);
         else
-            fprintf(stderr, "YASDE 2.4: lavoro perso: memoria o thread finiti\n");
+            fprintf(stderr, "YASDE 2.5: lavoro perso: memoria o thread finiti\n");
     }
 }
 
@@ -180,7 +181,9 @@ static void salva_profilo_lavoro(Sv *sv, void *dati)
     SalvaProfilo *j = dati;
     PhErrore e = {{0}};
     if (ph_cfg_telefono_salva(j->seriale, j->copia, &e) != 0)
-        fprintf(stderr, "YASDE 2.4: profilo del telefono non salvato\n");
+        fprintf(stderr, "YASDE 2.5: profilo del telefono non salvato\n");
+    else
+        atomic_fetch_add(&sv_prova_profili_salvati, 1);
     ph_cfg_telefono_libera(j->copia);
     g_free(j);
 }
@@ -206,7 +209,7 @@ static void salva_pref_lavoro(Sv *sv, void *dati)
     PhCfgPreferenze *p = dati;
     PhErrore e = {{0}};
     if (ph_cfg_preferenze_salva(p, &e) != 0)
-        fprintf(stderr, "YASDE 2.4: preferenze non salvate\n");
+        fprintf(stderr, "YASDE 2.5: preferenze non salvate\n");
     free(p);
 }
 
@@ -214,6 +217,7 @@ void sv_preferenze_salva(void *b, PhCfgPreferenze *copia)
 {
     Sv *sv = b;
     if (!sv->pref_ok) {
+        fprintf(stderr, "YASDE 2.5: preferenze non salvate (file illeggibile in modo grave)\n");
         free(copia);
         return;
     }
@@ -227,7 +231,21 @@ typedef struct {
     Sv *sv;
     char seriale[PH_CFG_LUN_SERIALE];
     bool ok;
+    bool salva; /* il profilo ha preso lo sfondo di un tema in attesa: va salvato */
+    bool contato; /* questo arrivo e' gia' stato tolto da profili_in_arrivo */
 } CambioSeriale;
+
+/* Toglie questo arrivo dal conto, una volta sola (applica, o libera se la consegna e' saltata).
+ * true = era l'ultimo in viaggio. Con tema_m preso. */
+static bool arrivo_finito(CambioSeriale *c)
+{
+    if (c->contato)
+        return false;
+    c->contato = true;
+    if (c->sv->profili_in_arrivo > 0)
+        c->sv->profili_in_arrivo--;
+    return c->sv->profili_in_arrivo == 0;
+}
 
 static void cambio_seriale_applica(void *p)
 {
@@ -235,12 +253,45 @@ static void cambio_seriale_applica(void *p)
     if (atomic_load(&c->sv->chiusura) == 0) {
         g_strlcpy(c->sv->seriale_gtk, c->seriale, sizeof c->sv->seriale_gtk);
         c->sv->profilo_ok_gtk = c->ok;
+        /* Un tema scelto MENTRE questo profilo era in viaggio (dopo che il gestore aveva gia'
+         * guardato l'attesa, prima di questo punto): il suo sfondo e' rimasto in attesa. Ora il
+         * profilo e' applicato e il seriale e' noto: se era per questo telefono si assegna qui;
+         * comunque dopo l'ultimo arrivo non resta nessuna attesa (non deve scattare a una
+         * riconnessione successiva, sopra uno sfondo scelto dall'utente). */
+        PhCfgSfondo tardi;
+        bool ha_tardi = false;
+        g_mutex_lock(&c->sv->tema_m);
+        /* Un arrivo senza telefono (seriale vuoto) non tocca l'attesa: quella aspetta il profilo
+         * del telefono voluto, che deve ancora partire. */
+        if (arrivo_finito(c) && c->seriale[0] != '\0')
+            ha_tardi = ph_sfondo_attesa_profilo(&c->sv->sfondo_attesa, c->seriale, &tardi);
+        g_mutex_unlock(&c->sv->tema_m);
+        /* Come in profilo_carica: lo sfondo si assegna anche se il file e' illeggibile in modo grave
+         * (c->ok falso), ma allora non si salva. */
+        PhCfgTelefono *prof = ha_tardi ? ph_srv_profilo(c->sv->serv) : NULL;
+        if (prof != NULL)
+            prof->sfondo = tardi;
+        /* Il profilo nuovo e' gia' stato applicato (stessa catena di consegne) e il seriale e' noto:
+         * ora il salvataggio differito va al file giusto. */
+        if ((c->salva || prof != NULL) && c->ok)
+            ph_srv_profilo_salva(c->sv->serv);
+        /* Il desktop ha gia' disegnato lo sfondo vecchio: lo rilegge. Nessun lucchetto preso qui. */
+        if (prof != NULL)
+            ph_servizi_avvisa_profilo(c->sv->serv);
+    } else {
+        g_mutex_lock(&c->sv->tema_m);
+        (void)arrivo_finito(c);
+        g_mutex_unlock(&c->sv->tema_m);
     }
 }
 
 static void cambio_seriale_libera(void *p)
 {
     CambioSeriale *c = p;
+    /* Consegna saltata (chiusura): l'arrivo va tolto dal conto lo stesso. */
+    g_mutex_lock(&c->sv->tema_m);
+    (void)arrivo_finito(c);
+    g_mutex_unlock(&c->sv->tema_m);
     sv_rif_lascia(c->sv);
     g_free(c);
 }
@@ -251,16 +302,43 @@ static void profilo_carica(Sv *sv, const char *seriale)
     PhCfgTelefono *prof = ph_cfg_telefono_nuovo();
     if (prof == NULL)
         return;
+    /* Da qui un profilo e' in viaggio (anche durante la lettura dal disco: uno sfondo scritto ora
+     * sul profilo vecchio andrebbe perso). Lo toglie cambio_seriale_applica / _libera. */
+    g_mutex_lock(&sv->tema_m);
+    sv->profili_in_arrivo++;
+    g_mutex_unlock(&sv->tema_m);
     bool ok = false;
     if (seriale[0] != '\0') {
         PhErrore e = {{0}};
+        /* Il file c'era? (un telefono mai visto parte con lo sfondo del tema in uso) */
+        char percorso[PH_CFG_LUN_PERCORSO + 64];
+        bool esisteva = ph_cfg_percorso_telefono(seriale, percorso, sizeof percorso, &e) != 0 ||
+                        g_file_test(percorso, G_FILE_TEST_EXISTS);
         int r = ph_cfg_telefono_carica(seriale, prof, &e);
+        if (r == 0) {
+            g_mutex_lock(&sv->tema_m);
+            PhCfgSfondo tema = sv->sfondo_tema;
+            bool ha_tema = sv->ha_sfondo_tema;
+            g_mutex_unlock(&sv->tema_m);
+            ph_ossatura_profilo_sfondo_iniziale(prof, esisteva, ha_tema ? &tema : NULL);
+        }
         ok = r != -1;
         if (r == -1)
             ph_cfg_telefono_predefinito(prof); /* e per questa sessione mai salvare */
         if (r != 0)
-            fprintf(stderr, "YASDE 2.4: profilo del telefono %s\n",
+            fprintf(stderr, "YASDE 2.5: profilo del telefono %s\n",
                     r == 1 ? "illeggibile, messo da parte" : "non letto, uso i valori predefiniti");
+    }
+    /* Un tema scelto mentre il profilo non c'era ancora: il suo sfondo vale per QUESTO telefono. */
+    bool salva = false;
+    if (seriale[0] != '\0') {
+        g_mutex_lock(&sv->tema_m);
+        PhCfgSfondo attesa;
+        if (ph_sfondo_attesa_profilo(&sv->sfondo_attesa, seriale, &attesa)) {
+            prof->sfondo = attesa;
+            salva = true;
+        }
+        g_mutex_unlock(&sv->tema_m);
     }
     int volume = prof->volume;
     ph_servizi_pubblica_profilo(sv->serv, prof); /* prende la proprieta' */
@@ -269,6 +347,7 @@ static void profilo_carica(Sv *sv, const char *seriale)
     c->sv = sv;
     g_strlcpy(c->seriale, seriale, sizeof c->seriale);
     c->ok = ok;
+    c->salva = salva;
     ph_shell_consegna(cambio_seriale_applica, c, cambio_seriale_libera);
     sv_audio_volume_iniziale(sv, volume);
 }
@@ -418,6 +497,7 @@ static void sessione_nuova(Sv *sv)
         sv_meteo_sessione(sv); /* c'e' un telefono: la posizione e' sua */
 }
 
+atomic_int sv_prova_profili_salvati; /* solo per le prove: profili scritti su disco */
 void (*sv_prova_evento_gestito)(void) = NULL;
 Sv *sv_prova_sv = NULL;
 
@@ -492,6 +572,37 @@ bool ph_ossatura_servizi_telefono(PhServizi *s, char *out, size_t cap)
     return true;
 }
 
+bool ph_ossatura_servizi_sfondo_telefono(PhServizi *s, const char *seriale, const PhCfgSfondo *sfondo)
+{
+    g_mutex_lock(&reg_m);
+    Sv *sv = reg != NULL ? g_hash_table_lookup(reg, s) : NULL;
+    g_mutex_unlock(&reg_m);
+    if (sv == NULL)
+        return false;
+    /* seriale_gtk lo scrive solo il thread GTK, e chiamiamo da li'. Con un profilo in viaggio quello
+     * caricato sta per essere sostituito: non conta come caricato, lo sfondo aspetta l'arrivo. */
+    g_mutex_lock(&sv->tema_m);
+    const char *caricato = sv->profili_in_arrivo == 0 ? sv->seriale_gtk : "";
+    bool ora = ph_sfondo_attesa_chiedi(&sv->sfondo_attesa, caricato, seriale, sfondo);
+    g_mutex_unlock(&sv->tema_m);
+    return ora;
+}
+
+void ph_ossatura_servizi_tema_sfondo(PhServizi *s, const PhCfgSfondo *sfondo)
+{
+    if (sfondo == NULL)
+        return;
+    g_mutex_lock(&reg_m);
+    Sv *sv = reg != NULL ? g_hash_table_lookup(reg, s) : NULL;
+    g_mutex_unlock(&reg_m);
+    if (sv == NULL)
+        return;
+    g_mutex_lock(&sv->tema_m);
+    sv->sfondo_tema = *sfondo;
+    sv->ha_sfondo_tema = true;
+    g_mutex_unlock(&sv->tema_m);
+}
+
 /* ---- Fine ------------------------------------------------------------------------------ */
 static void sv_chiudi(void *b)
 {
@@ -515,7 +626,7 @@ static void sv_chiudi(void *b)
          * restituisce il prestito mentre ph_col_chiudi lo aspetta. */
         int r = ph_col_chiudi(col);
         if (r == 1)
-            fprintf(stderr, "YASDE 2.4: un prestito non e' tornato in tempo alla chiusura\n");
+            fprintf(stderr, "YASDE 2.5: un prestito non e' tornato in tempo alla chiusura\n");
         g_mutex_lock(&sv->m);
         sv->col = NULL;
         g_mutex_unlock(&sv->m);
@@ -599,6 +710,14 @@ PhServizi *ph_ossatura_servizi_veri_per(const PhCfgPreferenze *pref, bool pref_s
     sv->coda = g_async_queue_new();
     sv->flussi = g_ptr_array_new();
     sv->pref_ok = pref_salvabile;
+    g_mutex_init(&sv->tema_m);
+    {
+        /* Lo sfondo del tema delle preferenze (id sparito: il predefinito). */
+        PhTema tema;
+        (void)ph_tema_carica(pref->tema, &tema);
+        sv->sfondo_tema = tema.sfondo;
+        sv->ha_sfondo_tema = true;
+    }
     sv->vol.volume = 100; /* come il profilo predefinito (config.c) */
 
     if (ph_cfg_percorso_chiave(sv->chiave, sizeof sv->chiave, e) != 0 ||
@@ -740,6 +859,20 @@ PhServizi *ph_ossatura_servizi_veri_per(const PhCfgPreferenze *pref, bool pref_s
     (void)telefono_nuovo;
     ph_errore(e, "servizi veri non disponibili in questa compilazione (mancano i pezzi sotto)");
     return NULL;
+}
+
+void ph_ossatura_servizi_tema_sfondo(PhServizi *s, const PhCfgSfondo *sfondo)
+{
+    (void)s;
+    (void)sfondo;
+}
+
+bool ph_ossatura_servizi_sfondo_telefono(PhServizi *s, const char *seriale, const PhCfgSfondo *sfondo)
+{
+    (void)s;
+    (void)seriale;
+    (void)sfondo;
+    return true;
 }
 
 bool ph_ossatura_servizi_telefono(PhServizi *s, char *out, size_t cap)

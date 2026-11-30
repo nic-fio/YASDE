@@ -14,6 +14,10 @@
   --ph-titolo-inattivo: #171c26;
   --ph-velo: rgba(6, 10, 16, 0.92);
   --ph-ombra-finestra: 0 14px 40px rgba(0, 0, 0, 0.5);
+  /* Sfondo predefinito del desktop (colore-dato per i widget, ma i fogli dei pezzi che lo ripetono
+   * lo leggono da qui: la schermata di connessione segue il tema). Il tema li riscrive. */
+  --ph-sfondo-da: #0e2638;
+  --ph-sfondo-a: #1a625f;
 
   /* Finestre interne delle app, stile "Vetro liquido" (docs/DESIGN_FINESTRE.md).
    * Valori del documento, salvo quelli segnati "proposta". */
@@ -23,8 +27,14 @@
   --ph-vetro-riempimento-inattivo: rgba(233, 238, 241, 0.94); /* finestra non attiva SENZA sfocatura: uguale all'attiva (con 0.80 si vede nitido cio' che sta dietro il titolo) */
   --ph-vetro-bordo: rgba(255, 255, 255, 0.7);
   --ph-vetro-luce: rgba(255, 255, 255, 0.8);          /* filo di luce interno in alto */
-  --ph-vetro-ombra: 0 30px 60px -20px rgba(8, 24, 40, 0.6);
-  --ph-vetro-ombra-inattiva: 0 18px 40px -20px rgba(8, 24, 40, 0.4); /* proposta */
+  /* Le ombre sono composte: la geometria sta qui, i colori (alone attorno alla cornice e colore
+   * dell'ombra lunga) sono variabili di colore che il tema puo' cambiare. */
+  --ph-vetro-alone: rgba(0, 0, 0, 0);                 /* alone attorno alla cornice, finestra attiva (nessuno di base) */
+  --ph-vetro-alone-inattivo: rgba(0, 0, 0, 0);        /* idem, finestra non attiva */
+  --ph-vetro-ombra-colore: rgba(8, 24, 40, 0.6);
+  --ph-vetro-ombra-inattiva-colore: rgba(8, 24, 40, 0.4); /* proposta */
+  --ph-vetro-ombra: 0 0 22px var(--ph-vetro-alone), 0 30px 60px -20px var(--ph-vetro-ombra-colore);
+  --ph-vetro-ombra-inattiva: 0 0 10px var(--ph-vetro-alone-inattivo), 0 18px 40px -20px var(--ph-vetro-ombra-inattiva-colore);
   --ph-vetro-raggio: 24px;
   --ph-vetro-testo: #10202E;
   --ph-vetro-testo-2: #2F4558;
@@ -39,6 +49,7 @@
   --ph-vetro-rec: #C0392B;                            /* proposta: REC leggibile su fondo chiaro */
   --ph-vetro-fuoco: #10202E;                          /* fuoco da tastiera */
   --ph-vetro-scuro-luce: rgba(255, 255, 255, 0.1);    /* filo di luce in alto sulle superfici scure (barra) */
+  --ph-barra-alone: rgba(0, 0, 0, 0);                 /* alone sopra il bordo alto della barra (nessuno di base) */
 
   font-family: Inter, system-ui, sans-serif;
   color: var(--ph-testo);
@@ -71,6 +82,10 @@
   --ph-chiudi-sopra: #c2410c;              /* hover del pulsante chiudi */
   --ph-rec: #fca5a5;
   --ph-widget: rgba(12, 20, 30, 0.62);
+  --ph-widget-bordo: rgba(255, 255, 255, 0.18);       /* bordo dei widget del desktop */
+  --ph-widget-luce: rgba(255, 255, 255, 0.1);         /* filo di luce in alto sui widget */
+  --ph-widget-alone: rgba(0, 0, 0, 0);                /* alone esterno dei widget (nessuno di base) */
+  --ph-widget-alone-interno: rgba(0, 0, 0, 0);        /* alone interno dei widget (nessuno di base) */
   --ph-ombra-pannello: 0 18px 50px rgba(0, 0, 0, 0.55);
   --ph-ombra-dialogo: 0 24px 60px rgba(0, 0, 0, 0.6);
   --ph-ombra-menu: 0 14px 40px rgba(0, 0, 0, 0.55);
@@ -397,7 +412,8 @@ entry.ph-campo text placeholder { color: var(--ph-testo-3); }
   --ph-barra-sfuma-0: rgba(15, 23, 32, 0);
   background-color: var(--ph-barra-sfuma);
   border-color: transparent;
-  box-shadow: inset 0 1px 0 var(--ph-vetro-scuro-luce);
+  box-shadow: inset 0 1px 0 var(--ph-vetro-scuro-luce),
+              0 -1px 18px var(--ph-barra-alone);
 }
 .ph-shell.ph-vetro-attivo .ph-vetro-scuro {
   --ph-barra-sfuma: rgba(8, 24, 40, 0.42);

@@ -168,6 +168,7 @@
 #define PH_CFG_LUN_INDIRIZZO 128
 #define PH_CFG_LUN_APP 192      /* nome del pacchetto Android */
 #define PH_CFG_LUN_PERCORSO 1024
+#define PH_CFG_LUN_TEMA 49     /* id di un tema ([a-z0-9-]{1,48}) + terminatore; vedi tema.h */
 #define PH_CFG_LUN_FILE_CACHE 128
 #define PH_CFG_LUN_NOTE 2048   /* testo delle note rapide: 2047 byte di UTF-8 + terminatore */
 #define PH_CFG_MAX_TELEFONI 64
@@ -267,6 +268,8 @@ typedef struct {
     bool riapri_dove_eri; /* "riapri dove eri" (4.6, opzionale); predefinito false */
     bool scala_automatica; /* scala della shell dal sistema; predefinito true */
     double scala;          /* usata se !scala_automatica; 0.5-4.0, predefinito 1.0 */
+    char tema[PH_CFG_LUN_TEMA]; /* id del tema scelto (tema.h); predefinito "default"; un id non valido
+                                   letto dal file diventa "default" (che il tema esista non si controlla qui) */
 } PhCfgPreferenze;
 
 void ph_cfg_preferenze_predefinite(PhCfgPreferenze *p);

@@ -35,6 +35,13 @@ EXTRA = "/data/local/tmp/pn-input-extra"
 GUASTO = "/data/local/tmp/pn-guasto"
 FREQ = "/data/local/tmp/pn-freq"
 CHIAMATA = "/data/local/tmp/pn-chiamata"
+CHIAMATA_TMP = CHIAMATA + ".tmp"
+
+
+def chiamata_finta(stato):
+    """Crea la chiamata finta con lo stato scritto (1 squilla, 2 in conversazione) in un colpo solo: prima su un
+    file temporaneo, poi mv (atomico), cosi' una lettura del servizio in mezzo non vede un file vuoto («2»)."""
+    sh("echo %d > %s && mv %s %s" % (stato, CHIAMATA_TMP, CHIAMATA_TMP, CHIAMATA))
 TURNO = os.path.expanduser("~/.cache/yasde-sviluppo/telefono.occupato")
 PORTA = 38471
 TIMEOUT_PROVA = None  # il valore che l'utente ha prima della prova (si legge in prova())
@@ -345,7 +352,7 @@ def prova():
     print("valori salvati prima della prova: timeout=%s minimo=%s" % originali)
     try:
         push_jar()
-        sh("rm -f %s %s %s %s" % (CHIAMATA, EXTRA, GUASTO, FREQ))
+        sh("rm -f %s %s %s %s %s" % (CHIAMATA, CHIAMATA_TMP, EXTRA, GUASTO, FREQ))
         controlla(potenza() == "ON", "partenza: pannello acceso")
         rete_avvia()
 
@@ -406,8 +413,8 @@ def prova():
             controlla(potenza() == "OFF" and c.evento(0x6e, 0.2) is None,
                       "3 tasto iniettato su display 0 e input sul virtuale (8+ s di scorrimento) NON riaccendono")
 
-            # 4 chiamata finta
-            sh("touch %s" % CHIAMATA)
+            # 4 chiamata finta che squilla (a pannello spento una chiamata SENZA squillo e' fatta da YASDE: non riaccende)
+            chiamata_finta(1)
             ev = c.evento(0x6e, 4)
             controlla(ev == bytes([1, 2]), "4 chiamata in arrivo: evento acceso, motivo 2", repr(ev))
             controlla(potenza() == "ON", "4 pannello riacceso da solo per la chiamata")
@@ -424,7 +431,7 @@ def prova():
             t, b = imposta_pannello(c, 0)
             controlla(t == 2 and potenza() == "OFF", "4 spento di nuovo dopo la chiamata")
             c.svuota()
-            sh("touch %s" % CHIAMATA)
+            chiamata_finta(1)
             ev = c.evento(0x6e, 4)
             controlla(ev == bytes([1, 2]) and potenza() == "ON", "4 chiamata a pannello spento: lo riaccende", repr(ev))
             sh("rm -f %s" % CHIAMATA)
@@ -456,6 +463,23 @@ def prova():
                 controlla("Pannello accendi" not in custode(), "5 guardiano: pannello tolto")
                 controlla(timeout() == MASSIMO, "5 il timeout resta al massimo anche in mano", timeout())
                 controlla(any("[pannello] evento di /dev/input/" + nuovi[0] in r for r in LOG), "5 il log dice quale dispositivo")
+                # 5b chiamata FATTA DA YASDE (stato 2 senza squillo, pannello spento): niente accensione, niente evento
+                t, b = imposta_pannello(c, 0)
+                controlla(t == 2 and potenza() == "OFF", "5b spento")
+                c.svuota()
+                chiamata_finta(2)
+                ev = c.evento(0x6e, 3)
+                controlla(ev is None and potenza() == "OFF", "5b chiamata senza squillo a pannello spento: nessun evento, resta spento", repr(ev))
+                tast.stdin.write("premi\n")
+                tast.stdin.flush()
+                ev = c.evento(0x6e, 4)
+                controlla(ev == bytes([1, 1]) and potenza() == "ON", "5b tocco a meta' chiamata: si accende (motivo 1)", repr(ev))
+                t, b = imposta_pannello(c, 0)
+                controlla(t == 2 and potenza() == "OFF", "5b spegnere dopo il tocco e' ammesso durante la chiamata", b[2:].decode("utf-8", "replace"))
+                c.svuota()
+                sh("rm -f %s" % CHIAMATA)
+                ev = c.evento(0x6e, 3)
+                controlla(ev is None and potenza() == "OFF", "5b fine chiamata con pannello rimasto spento: nessun evento", repr(ev))
             finally:
                 try:
                     tast.stdin.write("fine\n")
@@ -466,7 +490,7 @@ def prova():
                     tast.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     tast.kill()
-                sh("rm -f %s" % EXTRA)
+                sh("rm -f %s %s %s" % (EXTRA, CHIAMATA, CHIAMATA_TMP))
             controlla(aspetta(lambda: set(sh("ls /dev/input").split()) == prima, 5), "5 tastiera virtuale distrutta, dispositivi come prima")
 
             # 6 accensione chiesta dal PC
@@ -539,7 +563,7 @@ def prova():
             t, b = imposta_pannello(c, 0)
             controlla(t == 2 and potenza() == "OFF", "10 spento")
             c.svuota()
-            sh("touch %s" % CHIAMATA)  # chiamata a pannello spento ...
+            chiamata_finta(1)  # chiamata che squilla a pannello spento ...
             sh("touch %s" % GUASTO)    # ... e la prima riaccensione fallisce
             ev = c.evento(0x6e, 6)
             controlla(ev == bytes([1, 2]) and potenza() == "ON", "10 chiamata: la riaccensione fallita viene ritentata e riesce", repr(ev))
@@ -627,7 +651,7 @@ def prova():
         rete_ferma()
         imposta("screen_off_timeout", originali[0])
         imposta("min_refresh_rate", originali[1])
-        sh("rm -f %s %s %s %s %s %s" % (CHIAMATA, JAR, JARP, EXTRA, GUASTO, FREQ))
+        sh("rm -f %s %s %s %s %s %s %s" % (CHIAMATA, CHIAMATA_TMP, JAR, JARP, EXTRA, GUASTO, FREQ))
         time.sleep(2)
         dopo = (timeout(), minimo())
         controlla(potenza() == "ON", "FINE pannello acceso")

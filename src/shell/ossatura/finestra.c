@@ -30,6 +30,7 @@ typedef struct {
     GtkWidget *menu_striscia;   /* GtkMenuButton nella striscia (nasce con la striscia) */
     GtkEventController *mov_striscia; /* movimento del puntatore sulla striscia */
     bool popover_striscia_aperto; /* la striscia non si richiude finche' e' aperto */
+    GCancellable *annulla_dialogo; /* selettore di file dell'importazione di un tema aperto (NULL = nessuno) */
     int intero_prova;           /* solo prove: -1 = lo dice la finestra, 0/1 = forzato (lo schermo
                                    virtuale di prova non da' lo schermo intero) */
 } Finestra;
@@ -175,6 +176,61 @@ static void su_esce(GtkEventControllerMotion *c, gpointer dati)
     gtk_revealer_set_reveal_child(GTK_REVEALER(f->rivela), FALSE);
 }
 
+/* ---- Importazione di un tema: selettore di file ----------------------------------------------------- */
+typedef struct {
+    Finestra *f;
+    GCancellable *annulla; /* un riferimento nostro; lo stesso oggetto sta in f->annulla_dialogo */
+} DialogoImporta;
+
+static void dialogo_importa_finito(GObject *sorgente, GAsyncResult *r, gpointer dati)
+{
+    DialogoImporta *d = dati;
+    GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(sorgente), r, NULL); /* NULL: annullato o errore */
+    /* Annullato (la finestra e' stata liberata): f potrebbe non esistere piu', non si tocca. */
+    if (!g_cancellable_is_cancelled(d->annulla)) {
+        Finestra *f = d->f;
+        g_clear_object(&f->annulla_dialogo);
+        if (file != NULL && f->ha_menu && f->menu.importa != NULL) {
+            /* Un file senza percorso locale (altra origine): percorso NULL, e chi riceve lo dice all'utente. */
+            char *percorso = g_file_get_path(file);
+            f->menu.importa(f->menu.utente, percorso);
+            g_free(percorso);
+        }
+    }
+    g_clear_object(&file);
+    g_object_unref(d->annulla);
+    g_free(d);
+}
+
+static void dialogo_importa_apri(Finestra *f)
+{
+    if (f->annulla_dialogo != NULL)
+        return; /* gia' aperto (e modale) */
+    GtkFileDialog *dlg = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dlg, ph_t("Importa tema"));
+    gtk_file_dialog_set_modal(dlg, TRUE);
+    GListStore *filtri = g_list_store_new(GTK_TYPE_FILE_FILTER);
+    GtkFileFilter *toml = gtk_file_filter_new();
+    gtk_file_filter_set_name(toml, ph_t("File di tema (*.toml)"));
+    gtk_file_filter_add_pattern(toml, "*.toml");
+    g_list_store_append(filtri, toml);
+    GtkFileFilter *tutti = gtk_file_filter_new();
+    gtk_file_filter_set_name(tutti, ph_t("Tutti i file"));
+    gtk_file_filter_add_pattern(tutti, "*");
+    g_list_store_append(filtri, tutti);
+    gtk_file_dialog_set_filters(dlg, G_LIST_MODEL(filtri));
+    gtk_file_dialog_set_default_filter(dlg, toml);
+    g_object_unref(toml);
+    g_object_unref(tutti);
+    g_object_unref(filtri);
+    DialogoImporta *d = g_new0(DialogoImporta, 1);
+    d->f = f;
+    d->annulla = g_cancellable_new();
+    f->annulla_dialogo = g_object_ref(d->annulla);
+    gtk_file_dialog_open(dlg, f->win, d->annulla, dialogo_importa_finito, d);
+    g_object_unref(dlg);
+}
+
 /* ---- Menu dei telefoni ---------------------------------------------------------- */
 static void menu_voce_clic(GtkButton *b, gpointer dati)
 {
@@ -187,6 +243,16 @@ static void menu_voce_clic(GtkButton *b, gpointer dati)
         gtk_popover_popdown(GTK_POPOVER(pop));
     if (f->sh == NULL || !f->ha_menu)
         return;
+    if (g_object_get_data(G_OBJECT(b), "ph-ossatura-importa") != NULL) {
+        dialogo_importa_apri(f);
+        return;
+    }
+    gpointer t = g_object_get_data(G_OBJECT(b), "ph-ossatura-tema");
+    if (t != NULL) {
+        if (f->menu.tema != NULL)
+            f->menu.tema(f->menu.utente, GPOINTER_TO_SIZE(t) - 1);
+        return;
+    }
     if (v == NULL)
         f->menu.altro(f->menu.utente);
     else
@@ -211,6 +277,45 @@ static GtkWidget *menu_riga_nuova(const char *testo, bool segno)
     }
     gtk_button_set_child(GTK_BUTTON(b), riga);
     return b;
+}
+
+/* Sezione dei temi: separatore, intestazione (non cliccabile) e l'elenco, che oltre una certa altezza
+ * scorre. Riletto a ogni apertura (menu_riempi). */
+static void menu_riempi_temi(Finestra *f, GtkWidget *box)
+{
+    if (f->menu.elenca_temi == NULL || f->menu.tema == NULL)
+        return;
+    PhMenuTemi *t = g_new0(PhMenuTemi, 1);
+    f->menu.elenca_temi(f->menu.utente, t);
+    GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_add_css_class(sep, "ph-ossatura-menu-sep");
+    gtk_box_append(GTK_BOX(box), sep);
+    GtkWidget *titolo = gtk_label_new(ph_t("Tema"));
+    gtk_widget_add_css_class(titolo, "ph-ossatura-menu-titolo");
+    gtk_label_set_xalign(GTK_LABEL(titolo), 0.0f);
+    gtk_box_append(GTK_BOX(box), titolo);
+    GtkWidget *elenco = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    for (size_t i = 0; i < t->n; i++) {
+        GtkWidget *b = menu_riga_nuova(t->voci[i].etichetta, t->voci[i].attivo);
+        g_object_set_data(G_OBJECT(b), "ph-ossatura-tema", GSIZE_TO_POINTER(t->voci[i].indice + 1));
+        ph_shell_premuto(b, t->voci[i].attivo);
+        g_signal_connect(b, "clicked", G_CALLBACK(menu_voce_clic), f);
+        gtk_box_append(GTK_BOX(elenco), b);
+    }
+    GtkWidget *scorri = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scorri), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scorri), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scorri), PH_FINESTRA_MENU_TEMI_ALTEZZA);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scorri), elenco);
+    gtk_widget_add_css_class(scorri, "ph-ossatura-menu-temi");
+    gtk_box_append(GTK_BOX(box), scorri);
+    g_free(t);
+    if (f->menu.importa != NULL) { /* sotto l'elenco, sempre (anche senza telefoni) */
+        GtkWidget *imp = menu_riga_nuova(ph_t("Importa tema…"), false);
+        g_object_set_data(G_OBJECT(imp), "ph-ossatura-importa", GINT_TO_POINTER(1));
+        g_signal_connect(imp, "clicked", G_CALLBACK(menu_voce_clic), f);
+        gtk_box_append(GTK_BOX(box), imp);
+    }
 }
 
 /* A ogni apertura l'elenco si rilegge e il contenuto si rifa'. */
@@ -240,6 +345,7 @@ static void menu_riempi(Finestra *f, GtkWidget *pop)
     g_signal_connect(altro, "clicked", G_CALLBACK(menu_voce_clic), f);
     gtk_box_append(GTK_BOX(box), altro);
     g_free(m);
+    menu_riempi_temi(f, box);
 }
 
 static void menu_su_mostra(GtkWidget *pop, gpointer dati)
@@ -369,6 +475,11 @@ static void finestra_libera(gpointer p)
 {
     Finestra *f = p;
     superficie_scollega(f);
+    /* Un selettore ancora aperto: la sua risposta, se arrivera', vedra' l'annullamento e non tocchera' f. */
+    if (f->annulla_dialogo != NULL) {
+        g_cancellable_cancel(f->annulla_dialogo);
+        g_clear_object(&f->annulla_dialogo);
+    }
     g_free(f);
 }
 

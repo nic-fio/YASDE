@@ -2,7 +2,8 @@
  * principale VERA (barra del titolo, schermo intero con la striscia, velo) e i
  * pezzi presenti in questa compilazione (con -Dpezzo=shell-ossatura nessuno;
  * con pezzo=tutto quelli approvati). Serve all'integrazione.
- * Opzioni (come ph_finto_demo): --misura LxA, --comandi, --dmabuf, --prova MS
+ * Opzioni (come ph_finto_demo): --misura LxA, --comandi, --dmabuf, --prova MS, --tema ID (applica il
+ * tema con ph_shell_tema_applica e il desktop finto parte con la sua sfumatura)
  * (torna 77 se non c'e' uno schermo). Tasti: F5 blocca/sblocca, F6 connessione
  * persa per 5 s, F7 notifica nuova, F8 l'ultima app si chiude da sola, F11
  * schermo intero. I testi qui sono per chi sviluppa: niente traduzioni.
@@ -16,10 +17,12 @@
  * finestra_app_demo.h; invia:<nome> (accoda l'invio di un file vuoto da 40 MB, tolto all'uscita);
  * decodifica-sw (l'avviso «decodifica col processore»); vetrina (la disposizione fissa
  * di undici widget con dati finti, per desktop-widgets.png: src/shell/desktop/demo_vetrina.c);
- * menu-telefoni (apre il menu dei telefoni della barra del titolo; serve --telefoni-finti,
- * che lo mette con due telefoni inventati, «Phone A» attivo e «Phone B», e senza nessun effetto
- * alla scelta: solo per le schermate); destro:X:Y (clic destro nel punto, coordinate della
- * finestra, per i menu); notifica; chiudi (chiude il popup); elenca (stampa i
+ * menu-telefoni o menu-temi (apre il menu ☰ della barra del titolo, con i telefoni e i temi; serve
+ * --telefoni-finti, che lo mette con due telefoni inventati, «Phone A» attivo e «Phone B», senza nessun
+ * effetto alla loro scelta; i temi sono quelli veri, e sceglierne uno con clic:testo=<nome> cambia aspetto
+ * e sfondo del desktop finto, senza salvare nulla: solo per le schermate); destro:X:Y (clic destro nel punto, coordinate della
+ * finestra, per i menu); importa:<percorso> (importa un tema da quel file senza il selettore, come la voce
+ * «Import theme…» del menu; senza --telefoni-finti il menu non c'e', ma il passo funziona lo stesso); notifica; chiudi (chiude il popup); elenca (stampa i
  * pulsanti su stderr, per scegliere i selettori). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,6 +64,9 @@ typedef struct {
     GSList *file_invio; /* file creati dal passo invia: si cancellano all'uscita */
     GtkWidget *wc;      /* finestrella dei comandi */
     GtkWidget *radice_tenuta; /* riferimento di troppo alla radice, finche' i servizi non si liberano */
+    char tema[PH_CFG_LUN_TEMA];  /* id del tema in uso (menu dei temi finto) */
+    PhTemaVoce temi[PH_TEMA_MAX]; /* l'elenco mostrato all'ultima apertura del menu */
+    size_t n_temi;
 } Demo;
 
 /* Appena arriva l'elenco delle app apre una finestra di app (come fa il demo di
@@ -126,6 +132,56 @@ static void finto_menu_elenca(void *utente, PhMenuTelefoni *m)
 }
 static void finto_menu_scegli(void *utente, size_t indice) { (void)utente; (void)indice; }
 static void finto_menu_altro(void *utente) { (void)utente; }
+
+/* Temi: elenco VERO (cartella dei temi compresa) e scelta vera sull'aspetto; lo sfondo del telefono
+ * finto si cambia come fa l'ossatura (profilo dei servizi + avviso alla shell). Niente salvataggio
+ * delle preferenze: e' solo per le schermate. */
+static void finto_temi_elenca(void *utente, PhMenuTemi *m)
+{
+    Demo *d = utente;
+    d->n_temi = ph_tema_elenca(d->temi, PH_TEMA_MAX);
+    ph_ossatura_menu_temi(d->temi, d->n_temi, d->tema, ph_t("Tema"), m);
+}
+
+static void finto_applica_tema(Demo *d, const char *id)
+{
+    PhTema t;
+    (void)ph_tema_carica(id, &t);
+    g_strlcpy(d->tema, id, sizeof d->tema);
+    ph_shell_tema_applica(&t);
+    PhCfgTelefono *p = ph_srv_profilo(ph_shell_servizi(d->sh));
+    if (p != NULL) {
+        p->sfondo = t.sfondo;
+        ph_srv_profilo_salva(ph_shell_servizi(d->sh));
+        ph_shell_emetti(d->sh, PH_SHELL_EV_SFONDO);
+    }
+}
+
+static void finto_tema(void *utente, size_t indice)
+{
+    Demo *d = utente;
+    if (indice >= d->n_temi)
+        return;
+    finto_applica_tema(d, d->temi[indice].id);
+}
+
+/* Importazione: la STESSA funzione del caso vero (lettura limitata, controllo, scrittura), qui di seguito e
+ * non da un thread: e' solo per le prove e le schermate. */
+static void finto_importa(void *utente, const char *percorso)
+{
+    Demo *d = utente;
+    char id[PH_TEMA_LUN_ID];
+    PhErrore e = {{0}};
+    int r = ph_ossatura_tema_importa_file(percorso, id, &e); /* percorso NULL: -1, come nel caso vero */
+    if (r == 0) {
+        finto_applica_tema(d, id);
+        ph_shell_avviso(d->sh, ph_t("Tema"), ph_t("Tema importato"));
+    } else {
+        ph_shell_avviso(d->sh, ph_t("Tema"),
+                        r == -2 ? ph_t("Non riesco a salvare il tema") : ph_t("Questo file non e' un tema valido"));
+        fprintf(stderr, "demo: importazione rifiutata (%d)\n", r);
+    }
+}
 
 static GtkWidget *cerca_menu_visibile(GtkWidget *w)
 {
@@ -226,7 +282,7 @@ static gboolean passo(gpointer p)
     } else if (strcmp(st, "vetrina") == 0) {
         ph_demo_vetrina(d->sh);
 #endif
-    } else if (strcmp(st, "menu-telefoni") == 0) {
+    } else if (strcmp(st, "menu-telefoni") == 0 || strcmp(st, "menu-temi") == 0) {
         GtkWidget *mb = cerca_menu_visibile(GTK_WIDGET(d->win));
         if (mb == NULL) {
             fprintf(stderr, "passo: menu dei telefoni non trovato\n");
@@ -234,6 +290,9 @@ static gboolean passo(gpointer p)
         } else {
             gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
         }
+    } else if (strncmp(st, "importa:", 8) == 0) {
+        /* Importa il file dato per percorso, senza il selettore (stessa funzione del menu). */
+        finto_importa(d, st + 8);
     } else if (strcmp(st, "chiudi") == 0) {
         ph_shell_popup_chiudi(d->sh);
     } else if (strncmp(st, "destro:", 7) == 0) {
@@ -402,6 +461,7 @@ int main(int argc, char **argv)
     bool apri_app = false, app_neutra = false, app_note = false, telefoni_finti = false;
     char **passi = NULL;
     int chiudi_dopo = 0;
+    const char *id_tema = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--misura") == 0 && i + 1 < argc) {
             if (sscanf(argv[++i], "%dx%d", &larg, &alt) != 2 || larg < 320 || alt < 240) {
@@ -427,10 +487,12 @@ int main(int argc, char **argv)
             chiudi_dopo = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--mostra") == 0 && i + 1 < argc) {
             mostra = argv[++i];
+        } else if (strcmp(argv[i], "--tema") == 0 && i + 1 < argc) {
+            id_tema = argv[++i];
         } else if (strcmp(argv[i], "--prova") == 0 && i + 1 < argc) {
             prova_ms = atoi(argv[++i]);
         } else {
-            fprintf(stderr, "uso: %s [--misura LxA] [--comandi] [--dmabuf] [--mostra blocco|persa|intero] [--apri-app] [--app-neutra] [--app-note] [--telefoni-finti] [--passi P,P,...] [--chiudi-dopo S] [--prova MS]\n", argv[0]);
+            fprintf(stderr, "uso: %s [--misura LxA] [--comandi] [--dmabuf] [--mostra blocco|persa|intero] [--apri-app] [--app-neutra] [--app-note] [--telefoni-finti] [--passi P,P,...] [--chiudi-dopo S] [--tema ID] [--prova MS]\n", argv[0]);
             return 2;
         }
     }
@@ -446,23 +508,37 @@ int main(int argc, char **argv)
     /* Come il programma vero: l'app e' solo in inglese. */
     ph_lingua_inizializza(PH_CFG_LINGUA_AUTO);
     Demo d = {0};
+    g_strlcpy(d.tema, id_tema != NULL ? id_tema : PH_TEMA_ID_PREDEFINITO, sizeof d.tema);
     d.mostra = mostra;
     d.apri_app = apri_app;
     d.chiudi_dopo_s = chiudi_dopo;
     d.passi = passi;
     PhFintoOpzioni o = {.dmabuf = dmabuf, .notifiche_ogni_s = prova_ms >= 0 ? -1 : 0,
                         .ritardo_ms = prova_ms >= 0 ? 20 : 0, .aspetto_app = app_neutra, .app_note = app_note};
+    PhTema tema;
+    if (id_tema != NULL) {
+        if (ph_tema_carica(id_tema, &tema) != 0) {
+            fprintf(stderr, "--tema: \"%s\" non c'e' o non e' valido: uso il predefinito\n", id_tema);
+            g_strlcpy(d.tema, PH_TEMA_ID_PREDEFINITO, sizeof d.tema);
+        }
+        o.ha_sfondo = true; /* il desktop finto parte con la sfumatura del tema */
+        o.sfondo = tema.sfondo;
+    }
     d.f = ph_finto_nuovo(&o);
     if (d.f == NULL)
         return 1;
     d.sh = ph_shell_nuova(ph_finto_servizi(d.f));
+    if (id_tema != NULL)
+        ph_shell_tema_applica(&tema);
     d.win = ph_finestra_nuova(NULL, d.sh);
     if (larg > 0)
         gtk_window_set_default_size(d.win, larg, alt);
     d.ciclo = g_main_loop_new(NULL, FALSE);
     g_signal_connect(d.win, "close-request", G_CALLBACK(su_chiusura), &d);
     if (telefoni_finti) {
-        PhFinestraMenu fm = {finto_menu_elenca, finto_menu_scegli, finto_menu_altro, NULL};
+        PhFinestraMenu fm = {.elenca = finto_menu_elenca, .scegli = finto_menu_scegli, .altro = finto_menu_altro,
+                             .elenca_temi = finto_temi_elenca, .tema = finto_tema, .importa = finto_importa,
+                             .utente = &d};
         ph_finestra_imposta_menu(d.win, &fm);
     }
     GtkEventController *k = gtk_event_controller_key_new();

@@ -65,9 +65,9 @@ button.ph-ossatura-wc:hover {
 }
 
 /* Solo per demo-ossatura senza il pezzo desktop: lo sfondo predefinito del
- * mockup (sfumatura 135 gradi, #0e2638 -> #1a625f). */
+ * mockup (sfumatura 135 gradi, #0e2638 -> #1a625f) coi colori del tema in uso. */
 .ph-ossatura-demo-sfondo {
-  background-image: linear-gradient(135deg, #0e2638, #1a625f);
+  background-image: linear-gradient(135deg, var(--ph-sfondo-da), var(--ph-sfondo-a));
 }
 
 /* Menu dei telefoni (YASDE 2.4): un GtkPopover, superficie propria. Il contenuto e' una
@@ -97,4 +97,18 @@ separator.ph-ossatura-menu-sep {
   background-color: var(--ph-separatore);
   min-height: 1px;
   margin: 4px 2px;
+}
+
+/* Intestazione «Theme» del menu: non cliccabile, piu' piccola e attenuata come i titoli dei pannelli. */
+.ph-ossatura-menu-titolo {
+  color: var(--ph-testo-3);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px 2px 10px;
+}
+
+/* Elenco dei temi: la zona che scorre non disegna nulla suo. */
+scrolledwindow.ph-ossatura-menu-temi,
+scrolledwindow.ph-ossatura-menu-temi > viewport {
+  background: transparent;
 }

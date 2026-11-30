@@ -105,6 +105,18 @@ static void op_installa(void *utente, PhShell *sh)
     ph_appunti_installa(sh);
 }
 
+static void op_tema_servizi(void *utente, PhServizi *s, const PhCfgSfondo *sfondo)
+{
+    (void)utente;
+    ph_ossatura_servizi_tema_sfondo(s, sfondo);
+}
+
+static bool op_sfondo_telefono(void *utente, PhServizi *s, const char *seriale, const PhCfgSfondo *sfondo)
+{
+    (void)utente;
+    return ph_ossatura_servizi_sfondo_telefono(s, seriale, sfondo);
+}
+
 /* Dopo un cambio fallito non si riesce piu' a creare nessun servizio: chiusura ordinata. */
 static void op_esci(void *utente)
 {
@@ -129,7 +141,7 @@ static void chiudi_tutto(Ossatura *o)
  * telefono torna com'era subito (i guardiani restano la rete di sicurezza). */
 static gboolean su_segnale(gpointer app)
 {
-    fprintf(stderr, "YASDE 2.4: segnale di chiusura ricevuto\n");
+    fprintf(stderr, "YASDE 2.5: segnale di chiusura ricevuto\n");
     g_application_quit(G_APPLICATION(app));
     return G_SOURCE_REMOVE;
 }
@@ -144,9 +156,9 @@ static void su_avvio(GApplication *a, gpointer dati)
     (void)ph_cfg_pulisci_temporanei(3600, NULL);
     int r = ph_cfg_pulisci_sfondi(NULL);
     if (r == -2)
-        fprintf(stderr, "YASDE 2.4: un profilo illeggibile: nessuna immagine di sfondo tolta\n");
+        fprintf(stderr, "YASDE 2.5: un profilo illeggibile: nessuna immagine di sfondo tolta\n");
     else if (r < 0)
-        fprintf(stderr, "YASDE 2.4: pulizia delle immagini di sfondo non riuscita\n");
+        fprintf(stderr, "YASDE 2.5: pulizia delle immagini di sfondo non riuscita\n");
 }
 
 static void su_attiva(GApplication *a, gpointer dati)
@@ -166,13 +178,15 @@ static void su_attiva(GApplication *a, gpointer dati)
                        .telefono_attivo = op_attivo,
                        .installa = op_installa,
                        .elenco = NULL,
+                       .tema_servizi = op_tema_servizi,
+                       .sfondo_telefono = op_sfondo_telefono,
                        .esci = op_esci,
                        .utente = o};
     o->cambio = ph_cambio_nuovo(o->app, &o->pref, &ops);
     PhErrore e = {{0}};
     if (!ph_cambio_avvia(o->cambio, &e)) {
         /* Il dettaglio puo' contenere percorsi della cartella personale: non si stampa. */
-        fprintf(stderr, "YASDE 2.4: i servizi non si sono avviati\n");
+        fprintf(stderr, "YASDE 2.5: i servizi non si sono avviati\n");
         ph_cambio_libera(o->cambio);
         o->cambio = NULL;
         o->uscita = 1;
@@ -199,9 +213,9 @@ int ph_ossatura_esegui(int argc, char **argv)
     int r = ph_cfg_preferenze_carica(&o.pref, &e);
     o.pref_salvabile = r != -1;
     if (r == 1)
-        fprintf(stderr, "YASDE 2.4: preferenze illeggibili messe da parte, uso i valori predefiniti\n");
+        fprintf(stderr, "YASDE 2.5: preferenze illeggibili messe da parte, uso i valori predefiniti\n");
     else if (r == -1)
-        fprintf(stderr, "YASDE 2.4: preferenze non lette, uso i valori predefiniti e non li salvo\n");
+        fprintf(stderr, "YASDE 2.5: preferenze non lette, uso i valori predefiniti e non li salvo\n");
     if (r == -1)
         ph_cfg_preferenze_predefinite(&o.pref);
     ph_lingua_inizializza(o.pref.lingua);
@@ -221,6 +235,6 @@ int ph_ossatura_esegui(int argc, char **argv)
     chiudi_tutto(&o);
     ph_cambio_libera(o.cambio);
     g_object_unref(o.app);
-    fprintf(stderr, "YASDE 2.4: chiusura pulita\n");
+    fprintf(stderr, "YASDE 2.5: chiusura pulita\n");
     return stato != 0 ? stato : o.uscita;
 }

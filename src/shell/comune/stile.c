@@ -61,6 +61,43 @@ int ph_shell_stile_controlla(const char *percorso_risorsa)
     return errori;
 }
 
+/* ---- Tema ---- */
+static void errore_tema(GtkCssProvider *p, GtkCssSection *sez, const GError *err, gpointer dati)
+{
+    (void)p;
+    (void)dati;
+    char *dove = gtk_css_section_to_string(sez);
+    fprintf(stderr, "CSS del tema: %s: %s\n", dove, err->message);
+    g_free(dove);
+}
+
+void ph_shell_tema_applica(const PhTema *t)
+{
+    static GtkCssProvider *provider; /* uno solo: si ricarica, non se ne aggiungono altri */
+    GdkDisplay *d = gdk_display_get_default();
+    if (d == NULL)
+        return;
+    PhTema predefinito;
+    if (t == NULL) {
+        ph_tema_predefinito(&predefinito);
+        t = &predefinito;
+    }
+    PhBuffer css = PH_BUFFER_VUOTO;
+    if (ph_tema_css(t, &css) < 0 || css.dati == NULL) {
+        ph_buffer_libera(&css);
+        g_warning("tema: memoria esaurita, l'aspetto non cambia");
+        return;
+    }
+    if (provider == NULL) {
+        provider = gtk_css_provider_new();
+        g_signal_connect(provider, "parsing-error", G_CALLBACK(errore_tema), NULL);
+        gtk_style_context_add_provider_for_display(d, GTK_STYLE_PROVIDER(provider),
+                                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    }
+    gtk_css_provider_load_from_string(provider, (const char *)css.dati); /* dati e' sempre terminato da NUL */
+    ph_buffer_libera(&css);
+}
+
 /* ---- Icone ----
  * Tracciati copiati dal mockup (Main.dc.html); rect e circle riscritti come
  * tracciati equivalenti. */

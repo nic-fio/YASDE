@@ -1,0 +1,158 @@
+package it.yasde;
+
+/** Prova su JVM della decisione sulle chiamate (ChiamataPannello): tutta la tabella, senza Android. */
+public final class ProvaChiamata {
+    private static int falliti;
+
+    private ProvaChiamata() {}
+
+    private static void controlla(boolean ok, String nome) {
+        System.out.println((ok ? "ok      " : "FALLITA ") + nome);
+        if (!ok) falliti++;
+    }
+
+    private static String descrivi(ChiamataPannello.Esito e) {
+        return "riaccendi=" + e.riaccendi + " inizia=" + e.iniziaProtetta + " finita=" + e.finita + " eventoFine=" + e.eventoFine;
+    }
+
+    private static boolean esito(ChiamataPannello.Esito e, boolean riaccendi, boolean inizia, boolean finita, boolean evento) {
+        return e.riaccendi == riaccendi && e.iniziaProtetta == inizia && e.finita == finita && e.eventoFine == evento;
+    }
+
+    /** Come fa spegni(): dà alla macchina lo stato letto ORA (pannello acceso) e chiede se spegnere e' ammesso. */
+    private static ChiamataPannello.Esito spegni(ChiamataPannello c, int stato) {
+        return c.aggiorna(stato, false);
+    }
+
+    public static void main(String[] args) {
+        // 1. uscita fatta da YASDE: pannello spento, 0 -> 2 senza squillo
+        ChiamataPannello c = new ChiamataPannello();
+        ChiamataPannello.Esito e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false), "1 uscita a pannello spento: non riaccende (" + descrivi(e) + ")");
+        controlla(c.spegnereAmmesso(), "1 spegnere ammesso durante la chiamata (pannello spento)");
+        e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false), "1 un secondo giro nella stessa chiamata: nessun effetto");
+        e = c.aggiorna(0, true);
+        controlla(esito(e, false, false, true, false), "1 fine con pannello rimasto spento: nessun evento (" + descrivi(e) + ")");
+        controlla(c.spegnereAmmesso(), "1 a chiamata finita spegnere ammesso");
+
+        // 2. arrivo con squillo a pannello spento
+        c = new ChiamataPannello();
+        e = c.aggiorna(1, true);
+        controlla(esito(e, true, true, false, false), "2 squillo a pannello spento: riaccende (" + descrivi(e) + ")");
+        controlla(!c.spegnereAmmesso(), "2 spegnere rifiutato mentre squilla");
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, false, false, false), "2 risposta a pannello acceso: nessun nuovo accendi");
+        controlla(!c.spegnereAmmesso(), "2 spegnere rifiutato anche dopo la risposta");
+        e = c.aggiorna(0, false);
+        controlla(esito(e, false, false, true, true), "2 fine: evento motivo 3 (" + descrivi(e) + ")");
+
+        // 2b. squillo non risposto
+        c = new ChiamataPannello();
+        c.aggiorna(1, true);
+        e = c.aggiorna(0, false);
+        controlla(esito(e, false, false, true, true), "2b squillo senza risposta: fine con evento");
+
+        // 3. squillo durante una chiamata fatta da YASDE
+        c = new ChiamataPannello();
+        c.aggiorna(2, true);
+        e = c.aggiorna(1, true);
+        controlla(esito(e, true, true, false, false), "3 squillo durante chiamata di YASDE: riaccende (" + descrivi(e) + ")");
+        controlla(!c.spegnereAmmesso(), "3 spegnere rifiutato");
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, false, false, false) && !c.spegnereAmmesso(), "3 risposta: resta protetta, spegnere rifiutato");
+        e = c.aggiorna(0, false);
+        controlla(esito(e, false, false, true, true), "3 fine: evento di fine");
+
+        // 4. chiamata cominciata a pannello acceso
+        c = new ChiamataPannello();
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, true, false, false), "4 inizio a pannello acceso: protetta (in mano) (" + descrivi(e) + ")");
+        controlla(!c.spegnereAmmesso(), "4 spegnere rifiutato");
+        e = c.aggiorna(0, false);
+        controlla(esito(e, false, false, true, true), "4 fine: evento di fine");
+
+        // 5. tocco dell'utente a meta' di una chiamata fatta da YASDE, poi spegnimento ammesso
+        c = new ChiamataPannello();
+        c.aggiorna(2, true);
+        e = c.aggiorna(2, false); // l'utente ha toccato: il pannello e' acceso
+        controlla(esito(e, false, false, false, false), "5 tocco a meta' chiamata: nessun effetto sulla chiamata");
+        e = spegni(c, 2);
+        controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "5 spegnere ammesso dopo il tocco");
+        e = c.aggiorna(2, true); // il PC lo ha rispento
+        controlla(esito(e, false, false, false, false), "5 rispento dal PC: ancora fatta da YASDE, nessuna riaccensione");
+        e = c.aggiorna(2, false);
+        e = c.aggiorna(0, false);
+        controlla(esito(e, false, false, true, true), "5 fine con pannello acceso dall'utente: evento (acceso, vero)");
+
+        // 6. due chiamate di fila
+        c = new ChiamataPannello();
+        c.aggiorna(2, true);
+        c.aggiorna(0, true);
+        e = c.aggiorna(1, true);
+        controlla(esito(e, true, true, false, false), "6 dopo una chiamata di YASDE, una che squilla: riaccende");
+        c.aggiorna(2, false);
+        e = c.aggiorna(0, false);
+        controlla(esito(e, false, false, true, true), "6 fine con evento");
+        e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "6 poi una di YASDE: di nuovo senza accensione");
+        e = c.aggiorna(0, true);
+        controlla(esito(e, false, false, true, false), "6 e fine senza evento (la bandiera non si porta dietro)");
+
+        // 7. spegni() vede la chiamata prima del controllo
+        c = new ChiamataPannello();
+        e = spegni(c, 2);
+        controlla(esito(e, false, true, false, false) && !c.spegnereAmmesso(), "7 chiamata cominciata a pannello acceso e vista solo da spegni(): rifiutato, in mano");
+        c = new ChiamataPannello();
+        e = spegni(c, 1);
+        controlla(esito(e, false, true, false, false) && !c.spegnereAmmesso(), "7 squillo visto solo da spegni(): rifiutato");
+        c = new ChiamataPannello();
+        controlla(spegni(c, 7).finita == false && c.spegnereAmmesso(), "7 valore fuori campo vale libero");
+        c = new ChiamataPannello();
+        c.aggiorna(2, true);
+        e = c.aggiorna(9, true);
+        controlla(esito(e, false, false, true, false), "7 valore fuori campo durante una chiamata di YASDE: fine, senza evento");
+
+        // 8. il buco: protetta -> libero visto SOLO da spegni() -> spento -> nuovo squillo
+        c = new ChiamataPannello();
+        c.aggiorna(2, false); // chiamata protetta (pannello acceso)
+        e = spegni(c, 0); // finita: la vede spegni(), con il suo evento di fine; spegnere ammesso
+        controlla(esito(e, false, false, true, true) && c.spegnereAmmesso(), "8 fine vista da spegni(): evento di fine e spegnere ammesso (" + descrivi(e) + ")");
+        e = c.aggiorna(0, true); // il pannello e' spento; il controllo vede 0
+        controlla(esito(e, false, false, false, false), "8 il controllo non manda una seconda volta l'evento di fine");
+        c = new ChiamataPannello();
+        c.aggiorna(2, false);
+        spegni(c, 0);
+        e = c.aggiorna(1, true); // nuova chiamata che squilla, pannello spento
+        controlla(esito(e, true, true, false, false), "8 poi uno squillo a pannello spento: riaccende (" + descrivi(e) + ")");
+        // e a livello: protetta con il pannello trovato spento, senza aver mai visto l'inizio
+        c = new ChiamataPannello();
+        c.aggiorna(2, false);
+        e = c.aggiorna(2, true);
+        controlla(esito(e, true, false, false, false), "8 protetta in corso e pannello trovato spento: riaccende (" + descrivi(e) + ")");
+        e = c.aggiorna(2, true);
+        controlla(e.riaccendi, "8 e continua a chiederlo finche' il pannello non e' acceso");
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, false, false, false), "8 acceso: niente piu'");
+        // chiamata di YASDE vista da spegni() come libera, poi nuova senza squillo a pannello spento: ancora di YASDE
+        c = new ChiamataPannello();
+        c.aggiorna(2, true);
+        c.aggiorna(2, false); // tocco: pannello acceso
+        e = spegni(c, 0); // fine vista da spegni(), pannello acceso: evento di fine
+        controlla(esito(e, false, false, true, true), "8 fine di una chiamata di YASDE vista da spegni() a pannello acceso: un evento");
+        e = c.aggiorna(2, true); // nuova chiamata senza squillo, pannello spento
+        controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "8 nuova chiamata senza squillo a pannello spento: di YASDE, nessuna riaccensione");
+
+        // 9. stato illeggibile: Pannello non chiama aggiorna, quindi nulla cambia
+        c = new ChiamataPannello();
+        c.aggiorna(2, true);
+        e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "9 dopo una lettura saltata la chiamata di YASDE e' ancora tale");
+
+        if (falliti > 0) {
+            System.out.println(falliti + " prove FALLITE");
+            System.exit(1);
+        }
+        System.out.println("ProvaChiamata: tutto ok");
+    }
+}

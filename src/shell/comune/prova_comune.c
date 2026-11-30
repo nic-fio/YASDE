@@ -21,6 +21,15 @@ static int errori;
         }                                                                                          \
     } while (0)
 
+static void errore_css_prova(GtkCssProvider *p, GtkCssSection *sez, const GError *err, gpointer dati)
+{
+    (void)p;
+    char *dove = gtk_css_section_to_string(sez);
+    fprintf(stderr, "CSS: %s: %s\n", dove, err->message);
+    g_free(dove);
+    (*(int *)dati)++;
+}
+
 #define N 1000
 static int arrivati[2];
 static int fuori_ordine, fuori_thread;
@@ -411,6 +420,30 @@ int main(void)
     ph_shell_comune_risorse();
     CONTROLLA(ph_shell_stile_controlla("/it/yasde/shell/base.css") == 0);
     CONTROLLA(ph_shell_stile_controlla("/it/yasde/shell/non-esiste.css") != 0);
+
+    /* Il CSS generato da ogni tema di fabbrica si carica senza errori di GTK (senza schermo basta il
+     * parser; il provider vero lo prova ph_shell_tema_applica nelle prove a schermo). */
+    {
+        PhTemaVoce voci[PH_TEMA_MAX];
+        size_t nv = ph_tema_elenca(voci, PH_TEMA_MAX);
+        CONTROLLA(nv >= 3);
+        for (size_t i = 0; i < nv; i++) {
+            if (!voci[i].di_fabbrica)
+                continue;
+            PhTema tema;
+            PhBuffer css = PH_BUFFER_VUOTO;
+            CONTROLLA(ph_tema_carica(voci[i].id, &tema) == 0 && ph_tema_css(&tema, &css) == 0);
+            int err = 0;
+            GtkCssProvider *p = gtk_css_provider_new();
+            g_signal_connect(p, "parsing-error", G_CALLBACK(errore_css_prova), &err);
+            gtk_css_provider_load_from_string(p, css.dati != NULL ? (const char *)css.dati : "");
+            g_object_unref(p);
+            if (err != 0)
+                fprintf(stderr, "tema %s: %d errori di GTK nel CSS\n", voci[i].id, err);
+            CONTROLLA(err == 0);
+            ph_buffer_libera(&css);
+        }
+    }
 
     /* Ogni tracciato delle icone del mockup si legge (gsk_path_parse non
      * richiede uno schermo). */

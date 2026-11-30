@@ -16,6 +16,7 @@
 
 #include "config/config_interno.h"
 #include "config/lingua.h"
+#include "config/tema.h"
 #include "config/toml.h"
 
 /* ---------- lettura di campi ---------- */
@@ -251,7 +252,7 @@ static void pr_tel(void *d) { ph_cfg_telefono_predefinito(d); }
 
 void ph_cfg_preferenze_predefinite(PhCfgPreferenze *p)
 {
-    *p = (PhCfgPreferenze){PH_CFG_LINGUA_AUTO, true, true, "", false, false, true, 1.0};
+    *p = (PhCfgPreferenze){PH_CFG_LINGUA_AUTO, true, true, "", false, false, true, 1.0, PH_TEMA_ID_PREDEFINITO};
 }
 
 int ph_cfg_preferenze_da_testo(const char *testo, size_t lunghezza, PhCfgPreferenze *p, PhErrore *e)
@@ -275,6 +276,10 @@ int ph_cfg_preferenze_da_testo(const char *testo, size_t lunghezza, PhCfgPrefere
     if (s != NULL) {
         leggi_bool(s, "scala_automatica", &p->scala_automatica);
         leggi_decimale(s, "scala", 0.5, 4.0, &p->scala);
+        /* Un id non valido (anche troppo lungo) lascia "default"; se il tema esiste o no lo vede chi lo carica. */
+        char tema[PH_CFG_LUN_TEMA];
+        if (leggi_stringa(s, "tema", tema, sizeof tema) && ph_tema_id_valido(tema))
+            memcpy(p->tema, tema, strlen(tema) + 1);
     }
     ph_toml_libera(&doc);
     return 0;
@@ -293,6 +298,7 @@ int ph_cfg_preferenze_in_testo(const PhCfgPreferenze *p, PhBuffer *out)
     SCRIVI(ph_toml_scrivi_tabella(out, "shell", false));
     SCRIVI(ph_toml_scrivi_booleano(out, "scala_automatica", p->scala_automatica));
     SCRIVI(ph_toml_scrivi_decimale(out, "scala", p->scala));
+    SCRIVI(ph_toml_scrivi_stringa(out, "tema", ph_tema_id_valido(p->tema) ? p->tema : PH_TEMA_ID_PREDEFINITO));
     return 0;
 }
 

@@ -21,6 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config/tema.h"
 #include "shell/servizi.h"
 
 /* ---- Consegna al thread GTK -------------------------------------------- */
@@ -209,6 +210,9 @@ typedef enum {
     PH_SHELL_EV_DESKTOP,      /* icone sul desktop cambiate */
     PH_SHELL_EV_NASCOSTE,     /* notifiche nascoste nella shell cambiate (le emette sistema) */
     PH_SHELL_EV_FISSATE,      /* app fissate sulla barra cambiate (le emette barra; aggiunto il 23 nov) */
+    PH_SHELL_EV_SFONDO,       /* lo sfondo del PROFILO in uso e' cambiato da fuori (la scelta di un tema,
+                               * ossatura): il desktop lo riapplica. Chi cambia lo sfondo da dentro il
+                               * desktop non lo emette (PIANO §11, fase 2) */
     PH_SHELL_EV_NUMERO
 } PhShellEvento;
 
@@ -388,6 +392,11 @@ void ph_shell_stile_carica(const char *percorso_risorsa);
 /* Il CSS di un pezzo e' valido? (per i test: carica senza schermo e torna il
  * numero di errori di sintassi, scritti su stderr). */
 int ph_shell_stile_controlla(const char *percorso_risorsa);
+/* Applica un tema (config/tema.h): genera il CSS con ph_tema_css e lo mette in UN provider per il
+ * display, con priorita' APPLICATION + 1 (sopra i fogli dei pezzi). Chiamata di nuovo sostituisce il
+ * tema precedente: l'aspetto cambia subito, senza riavvio. NULL = tema predefinito. Senza schermo non
+ * fa nulla. Thread GTK. */
+void ph_shell_tema_applica(const PhTema *t);
 
 /* ---- Icone del mockup ----------------------------------------------------
  * Disegnate con i tracciati SVG del mockup (gsk_path_parse) nel colore del

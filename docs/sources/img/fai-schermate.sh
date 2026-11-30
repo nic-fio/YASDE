@@ -7,13 +7,19 @@
 # Uso:  docs/sources/img/fai-schermate.sh [nome ...]      (senza nomi: tutte)
 #   nomi: connect connect-search launcher window windows-snapped volume notifications
 #         phone-popup transfer transfer-list widgets window-menu decoding-warning desktop-widgets
-#         phone-menu connect-another
+#         phone-menu connect-another theme-electric-blue-dark
+# Variabili (facoltative):
+#   TEMA=<id>      rifa le schermate con quel tema (per esempio electric-blue-dark): ogni demo parte con
+#                  --tema <id>. Le foto grezze vanno in grezze-<id>/. La schermata theme-electric-blue-dark
+#                  (sempre con quel tema) non fa parte della serie con TEMA: e' solo per il manuale.
+#   USCITA=<cart>  cartella delle copie ottimizzate (default: questa); la crea se manca. Il sito usa
+#                  TEMA=electric-blue-dark USCITA=sito/schermate (vedi sito/costruisci.py).
 # Ogni schermata del desktop parte dalla disposizione "vetrina" (undici widget, primo passo);
 # desktop-widgets e' il desktop senza altro. Il vecchio "desktop" (tre widget predefiniti) non c'e' piu'.
 # Prima va compilato "veloce" sul server (strumenti/prova.sh veloce): i demo si
 # prendono da /media/YASDE/lavoro/veloce/build-veloce.
-# Icone delle app: quelle VERE del programma. Si estrae dall'AppImage 2.4 costruita sul
-# server (/media/YASDE/lavoro/pacchetto/YASDE-2.4-x86_64.AppImage) la sola cartella
+# Icone delle app: quelle VERE del programma. Si estrae dall'AppImage 2.5 costruita sul
+# server (/media/YASDE/lavoro/pacchetto/YASDE-2.5-x86_64.AppImage) la sola cartella
 # usr/share/yasde/icone-kora (tabella.txt + PNG del tema Kora, GPL-3), in
 # ~/.cache/yasde-sviluppo/schermate/appimage/ (mai nel repository), e la si passa
 # cosi' com'e' al programma con YASDE_ICONE_KORA, come fa AppRun. Le app del telefono
@@ -23,7 +29,10 @@
 set -e
 QUI="$(cd "$(dirname "$0")" && pwd)"
 D="$HOME/.cache/yasde-sviluppo/schermate"
-G="$D/grezze"
+TEMA="${TEMA:-}"
+case "$TEMA" in *[!a-z0-9-]*) echo "TEMA non valido: $TEMA"; exit 1 ;; esac
+G="$D/grezze${TEMA:+-$TEMA}"
+USCITA="${USCITA:-$QUI}"
 SRV="${YASDE_SERVER:?imposta YASDE_SERVER con il nome o l'indirizzo del server di compilazione}"
 B=/media/YASDE/lavoro/veloce/build-veloce/src/shell
 mkdir -p "$G" "$D/bin"
@@ -36,8 +45,8 @@ APP_USATE="com.whatsapp com.android.chrome com.google.android.keep com.google.an
 # Estrae dall'AppImage la cartella delle icone e controlla tabella e PNG.
 prepara_icone() {
     A="$D/appimage"; rm -rf "$A"; mkdir -p "$A"
-    scp -q -o BatchMode=yes "$SRV:/media/YASDE/lavoro/pacchetto/YASDE-2.4-x86_64.AppImage" "$A/YASDE.AppImage" \
-        || { echo "AppImage 2.4 non trovata sul server"; exit 1; }
+    scp -q -o BatchMode=yes "$SRV:/media/YASDE/lavoro/pacchetto/YASDE-2.5-x86_64.AppImage" "$A/YASDE.AppImage" \
+        || { echo "AppImage 2.5 non trovata sul server"; exit 1; }
     chmod +x "$A/YASDE.AppImage"
     # Estrae nella cartella dell'AppImage (squashfs-root), non altrove.
     ( cd "$A" && ./YASDE.AppImage --appimage-extract 'usr/share/yasde/icone-kora/*' > "$A/estrazione.log" 2>&1 ) \
@@ -71,7 +80,7 @@ foto() {
     WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=$WR WAYLAND_DISPLAY= \
       setsid timeout $((T + 8)) cage -- env GSK_RENDERER=$GR XDG_CONFIG_HOME="$D/home/config" \
       XDG_CACHE_HOME="$D/home/cache" XDG_DATA_HOME="$D/home/data" \
-      "$D/bin/$DEMO" "$@" > "$G/$N.log" 2>&1 &
+      "$D/bin/$DEMO" "$@" ${TEMA:+--tema "$TEMA"} > "$G/$N.log" 2>&1 &
     S=""
     for i in 1 2 3 4 5 6 7 8 9 10; do
         sleep 0.5
@@ -108,8 +117,10 @@ fai() {
     desktop-widgets) foto desktop-widgets 9 demo-ossatura --app-note --telefoni-finti --passi "vetrina" ;;
     widgets)   foto widgets 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,destro:600:645,clic:testo=Add widget…" ;;
     window-menu) foto window-menu 11 demo-ossatura --app-note --telefoni-finti --passi "vetrina,app:com.google.android.keep,clic:css=ph-finestra-app-puls#3" ;;
-    phone-menu) foto phone-menu 8 demo-ossatura --app-note --telefoni-finti --passi "vetrina,menu-telefoni" ;;
+    phone-menu) foto phone-menu 8 demo-ossatura --app-note --telefoni-finti --passi "vetrina,menu-temi" ;;
     connect-another) foto connect-another 4 demo-connessione --stato cerca-nuovo --altro ;;
+    theme-electric-blue-dark) ( TEMA=electric-blue-dark; foto theme-electric-blue-dark 10 demo-ossatura --app-note --telefoni-finti \
+                   --passi "vetrina,app:com.google.android.keep" ) ;;
     decoding-warning) foto decoding-warning 10 demo-ossatura --app-note --telefoni-finti --passi "vetrina,decodifica-sw" ;;
     *) echo "schermata sconosciuta: $1"; return 1 ;;
     esac
@@ -119,7 +130,9 @@ prepara_icone
 scarica demo-ossatura ossatura/demo-ossatura
 scarica demo-connessione connessione/demo-connessione
 TUTTE="connect connect-search launcher window windows-snapped volume notifications phone-popup transfer transfer-list widgets window-menu decoding-warning desktop-widgets phone-menu connect-another"
+[ -z "$TEMA" ] && TUTTE="$TUTTE theme-electric-blue-dark"
 for n in ${*:-$TUTTE}; do fai "$n"; done
 
-# Copie ottimizzate: stesso nome, in docs/sources/img/ (le grezze restano nella cache).
-python3 -I "$QUI/ottimizza.py" "$G" "$QUI" ${*:-$TUTTE}
+# Copie ottimizzate: stesso nome, in USCITA (di norma docs/sources/img/; le grezze restano nella cache).
+mkdir -p "$USCITA"
+python3 -I "$QUI/ottimizza.py" "$G" "$USCITA" ${*:-$TUTTE}
