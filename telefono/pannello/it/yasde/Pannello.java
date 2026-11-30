@@ -291,7 +291,8 @@ public final class Pannello {
             if (g == null) throw new IllegalStateException("guardiano assente: il pannello non si spegne senza ripristino");
             // lo stato letto ORA va alla macchina prima di decidere (`spento` qui e' sempre false: sopra si e' gia'
             // tornati se il pannello e' spento da noi, quindi una chiamata appena cominciata e non ancora vista dal
-            // controllo e' cominciata a pannello acceso, cioe' protetta)
+            // controllo e' cominciata a pannello acceso, cioe' protetta; in conversazione lo spegnimento e' sempre
+            // ammesso, solo con lo squillo e' rifiutato)
             applicaChiamataLocked(chiamata.aggiorna(NascostePannello.statoChiamata(), false));
             if (!chiamata.spegnereAmmesso()) {
                 throw new IllegalStateException("chiamata in corso: il pannello resta acceso");
@@ -315,6 +316,7 @@ public final class Pannello {
             }
             ascolto = f;
             spento = true;
+            chiamata.spegnimentoRiuscito(); // una chiamata in conversazione vale ora come fatta da YASDE
             inMano = false;
             accensionePendente = 0;
             evento(false, MOTIVO_PC);

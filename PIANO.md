@@ -451,3 +451,41 @@ Decisioni tecniche della sessione:
 - Sito e README alla 2.5. Rivisti dal revisore (testi, script, immagini, ricerca di dati personali): approvati.
 - Resta mai provato dalla sessione: il selettore di file di «Import theme…».
 - Osservazione del revisore lasciata aperta: nel sito la nota «Phone setting to know» sta ancora sotto «New in 2.5».
+
+## 15. Spegnere lo schermo del telefono durante una chiamata (30 nov 2026, difetto segnalato dal committente) — FATTO, YASDE 2.5.1
+
+Segnalazione: «Quando c'è una chiamata in corso non si riesce a forzare lo spegnimento dello schermo del telefono da YASDE» (avviso «The phone did not turn the physical panel off — A call is in progress» durante una chiamata WhatsApp al quinto minuto).
+
+Causa: non è un guasto, è la regola del §12. Una chiamata «protetta» (in arrivo con squillo, oppure cominciata mentre lo schermo del telefono era acceso, anche acceso dalla barra) rifiuta lo spegnimento chiesto dal PC finché dura, anche dopo la risposta. Solo le chiamate fatte da YASDE a schermo spento lo permettono.
+
+### 15.1 Regola nuova
+- **In conversazione, lo spegnimento chiesto dal PC si esegue sempre** (interruttore della barra o primo input dal PC con il telefono «in mano»), qualunque sia l'origine della chiamata. Da quel momento la chiamata vale come una chiamata fatta da YASDE: lo schermo non si riaccende da solo e alla fine non parte alcun avviso.
+- **Mentre squilla resta com'è**: lo schermo si accende e lo spegnimento è rifiutato, così si vede chi chiama e si può rispondere dal telefono.
+- Resta com'è: toccare il telefono, premere un tasto o sbloccarlo riaccende lo schermo; un nuovo squillo durante la chiamata (avviso di chiamata) lo riaccende.
+- Conseguenza da sapere: dopo aver risposto a una chiamata in arrivo, al primo movimento di mouse o tasto sul PC lo schermo del telefono si spegne (è la regola «sempre spento mentre si usa YASDE»).
+
+### 15.2 Passi
+1. `telefono/pannello/`: `ChiamataPannello.java` (lo spegnimento accettato in conversazione toglie la protezione) e il punto di `Pannello.java` che decide; prove su JVM (`ProvaChiamata`) e sul telefono con chiamate simulate (`prova_pannello.py`).
+2. `docs/protocollo.md` §2.9 e manuali (capitolo tecnico del pannello, manuale utente dove parla delle chiamate), rigenerati e controllati.
+3. Prove `telefono-pannello`, `tutto`, `veloce` sul server; revisore.
+4. Versione 2.5.1 (numero deciso dal committente): AppImage al committente per la prova con una chiamata vera; dopo il suo OK, commit, push, release, sito e README.
+
+Nessuna modifica al PC né ai messaggi del protocollo: cambia solo la decisione sul telefono.
+
+### 15.3 Rischi
+- Lo spegnimento automatico al primo input dal PC ora agisce anche dopo la risposta a una chiamata in arrivo: voluto (15.1), ma è un cambio di comportamento visibile.
+- Uno squillo più corto di un secondo continua a non essere visto (limite già scritto nel §12).
+
+### 15.4 Finito quando
+- Con una chiamata in corso (in arrivo o cominciata a schermo acceso) l'interruttore della barra spegne lo schermo del telefono senza avviso, e lo schermo resta spento fino a un tocco sul telefono o a un nuovo squillo.
+- Mentre squilla, lo schermo resta acceso.
+- Prove e manuali a posto, revisore APPROVATO, prova dal vivo del committente riuscita.
+
+### 15.5 Stato (30 nov 2026): consegnata come YASDE 2.5.1
+- Piano approvato dal committente il 30 nov («meglio poterlo forzare a spento, se poi serve basta toccare il display»); numero di versione 2.5.1 deciso da lui.
+- Fatto solo lato telefono: `ChiamataPannello` (`spegnereAmmesso()` = non sta squillando; `spegnimentoRiuscito()` toglie la protezione), chiamato da `Pannello.spegni()` a spegnimento riuscito. Protocollo §2.9 e manuali allineati. Revisore: APPROVATO al secondo giro (codice) e al terzo (correzione della prova).
+- Prove: `tutto` 96 su 96, `veloce`, `telefono` e pacchetto riusciti. Sul telefono vero via cavo (`prova_pannello.py`, chiamate simulate): 100 controlli passati, 3 falliti, tutti sulla frequenza (prove 2 e 11) perché sul telefono la frequenza minima era già 120 Hz prima della prova: il rimedio giustamente non scatta; lo stesso fallimento c'è con il componente della 2.5. Impostazioni identiche prima e dopo, nessun resto.
+- La prova 4b finisce riaccendendo il pannello: senza, la prova 5 collegava la sua tastiera a pannello già spento (limite noto di `InputFisico`, §12.1) e falliva.
+- Prova dal vivo del committente (30 nov): chiamata cominciata a schermo acceso, lo schermo si spegne dalla barra. Approvata.
+- Aperto: la frequenza minima a 120 Hz trovata sul telefono (scelta dell'utente o resto di YASDE? chiesto al committente); la prova potrebbe dire «non verificabile» invece di «FALLITA» in quel caso (osservazione del revisore, non fatta).
+- Ambiente: dopo il blackout del 30 nov sul server è bastato reinstallare `podman` e `loginctl enable-linger` per l'utente (senza, podman non trova `/run/user/<uid>` nelle sessioni ssh); `/media/YASDE` era intatta.

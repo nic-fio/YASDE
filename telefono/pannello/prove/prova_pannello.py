@@ -17,7 +17,7 @@ Il timeout dello schermo della prova e' quello che l'utente ha (se fosse gia' al
 vedrebbe, ma non c'e' nulla da ripristinare).
 
 Prove: 1 avvio e API; 2 spegnimento con una sessione video attiva (frequenza e fotogrammi prima/dopo);
-3 il tocco iniettato su schermo virtuale e il tasto iniettato non riaccendono; 4 chiamata finta;
+3 il tocco iniettato su schermo virtuale e il tasto iniettato non riaccendono; 4 chiamata finta (4b: spegnimento ammesso in conversazione, rifiutato allo squillo);
 5 tasto fisico (evdev, tastiera virtuale uhid) riaccende; 6 accensione chiesta dal PC; 7 kill -9 a pannello spento;
 8 il valore dell'utente vince; 9 CHIUDI a pannello spento; 10 riaccensione che fallisce una volta e riesce al
 ritentativo (da chiamata e da richiesta del PC); 11 misura della frequenza: vera (a pannello spento il
@@ -436,6 +436,43 @@ def prova():
             controlla(ev == bytes([1, 2]) and potenza() == "ON", "4 chiamata a pannello spento: lo riaccende", repr(ev))
             sh("rm -f %s" % CHIAMATA)
             c.evento(0x6e, 4)
+
+            # 4b regola del PIANO 15: in conversazione lo spegnimento e' SEMPRE ammesso (qui chiamata cominciata a
+            # pannello acceso, quindi protetta); riuscito, la chiamata vale come fatta da YASDE. Durante lo squillo no.
+            c.svuota()
+            chiamata_finta(2)
+            ev = c.evento(0x6e, 3)
+            controlla(ev == bytes([1, 2]), "4b inizio di una chiamata protetta a pannello acceso: evento acceso, motivo 2", repr(ev))
+            controlla(potenza() == "ON", "4b chiamata cominciata a pannello acceso: resta acceso")
+            t, b = imposta_pannello(c, 0)
+            controlla(t == 2 and potenza() == "OFF", "4b in conversazione lo spegnimento e' ammesso", b[2:].decode("utf-8", "replace"))
+            ev = c.evento(0x6e, 3)  # l'evento di spegnimento lo manda un thread a parte: si aspetta prima di svuotare
+            controlla(ev == bytes([0, 4]), "4b evento di spegnimento (acceso 0, motivo 4)", repr(ev))
+            c.svuota()
+            ev = c.evento(0x6e, 3)
+            controlla(ev is None and potenza() == "OFF", "4b spento riuscito: la chiamata non lo riaccende piu'", repr(ev))
+            chiamata_finta(1)  # squillo durante la conversazione: la chiamata torna protetta
+            ev = c.evento(0x6e, 4)
+            controlla(ev == bytes([1, 2]) and potenza() == "ON", "4b squillo durante la conversazione: riaccende", repr(ev))
+            t, b = imposta_pannello(c, 0)
+            controlla(t == 3 and "chiamata" in b[2:].decode("utf-8", "replace"), "4b durante lo squillo spegnere e' rifiutato",
+                      b[2:].decode("utf-8", "replace"))
+            controlla(potenza() == "ON", "4b e il pannello resta acceso durante lo squillo")
+            chiamata_finta(2)  # risposta: di nuovo ammesso
+            t, b = imposta_pannello(c, 0)  # spegni() legge da se' lo stato: registra 1 -> 2 anche senza il controllo periodico
+            controlla(t == 2 and potenza() == "OFF", "4b dopo la risposta lo spegnimento e' di nuovo ammesso", b[2:].decode("utf-8", "replace"))
+            ev = c.evento(0x6e, 3)
+            controlla(ev == bytes([0, 4]), "4b secondo evento di spegnimento (acceso 0, motivo 4)", repr(ev))
+            c.svuota()
+            sh("rm -f %s" % CHIAMATA)
+            ev = c.evento(0x6e, 3)
+            controlla(ev is None and potenza() == "OFF", "4b fine chiamata con pannello rimasto spento: nessun evento", repr(ev))
+            # il 4b finisce a pannello spento: lo si riaccende, perche' la prova 5 crea la sua tastiera PRIMA di
+            # spegnere (un dispositivo collegato a pannello gia' spento non viene ascoltato fino allo spegnimento dopo)
+            t, b = imposta_pannello(c, 1)
+            ev = c.evento(0x6e, 3)
+            controlla(t == 2 and potenza() == "ON" and ev == bytes([1, 4]), "4b riacceso dal PC per le prove seguenti", repr(ev))
+            c.svuota()
 
             # 5 tasto fisico. I tocchi veri non si possono iniettare (la shell non scrive in /dev/input; gli input
             # di `input` non passano da li'). Si crea una tastiera virtuale (uhid) con il solo tasto F20, inutile per

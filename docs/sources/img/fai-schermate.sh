@@ -18,8 +18,8 @@
 # desktop-widgets e' il desktop senza altro. Il vecchio "desktop" (tre widget predefiniti) non c'e' piu'.
 # Prima va compilato "veloce" sul server (strumenti/prova.sh veloce): i demo si
 # prendono da /media/YASDE/lavoro/veloce/build-veloce.
-# Icone delle app: quelle VERE del programma. Si estrae dall'AppImage 2.5 costruita sul
-# server (/media/YASDE/lavoro/pacchetto/YASDE-2.5-x86_64.AppImage) la sola cartella
+# Icone delle app: quelle VERE del programma. Si estrae dall'AppImage 2.5.1 costruita sul
+# server (/media/YASDE/lavoro/pacchetto/YASDE-2.5.1-x86_64.AppImage) la sola cartella
 # usr/share/yasde/icone-kora (tabella.txt + PNG del tema Kora, GPL-3), in
 # ~/.cache/yasde-sviluppo/schermate/appimage/ (mai nel repository), e la si passa
 # cosi' com'e' al programma con YASDE_ICONE_KORA, come fa AppRun. Le app del telefono
@@ -45,8 +45,8 @@ APP_USATE="com.whatsapp com.android.chrome com.google.android.keep com.google.an
 # Estrae dall'AppImage la cartella delle icone e controlla tabella e PNG.
 prepara_icone() {
     A="$D/appimage"; rm -rf "$A"; mkdir -p "$A"
-    scp -q -o BatchMode=yes "$SRV:/media/YASDE/lavoro/pacchetto/YASDE-2.5-x86_64.AppImage" "$A/YASDE.AppImage" \
-        || { echo "AppImage 2.5 non trovata sul server"; exit 1; }
+    scp -q -o BatchMode=yes "$SRV:/media/YASDE/lavoro/pacchetto/YASDE-2.5.1-x86_64.AppImage" "$A/YASDE.AppImage" \
+        || { echo "AppImage 2.5.1 non trovata sul server"; exit 1; }
     chmod +x "$A/YASDE.AppImage"
     # Estrae nella cartella dell'AppImage (squashfs-root), non altrove.
     ( cd "$A" && ./YASDE.AppImage --appimage-extract 'usr/share/yasde/icone-kora/*' > "$A/estrazione.log" 2>&1 ) \

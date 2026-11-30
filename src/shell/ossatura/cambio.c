@@ -262,14 +262,14 @@ static void riavvia(PhCambio *c)
     PhServizi *s = servizi_crea(c, ser, nuovo, &e);
     if (s == NULL && (ser != NULL || nuovo)) {
         /* Mai una finestra vuota: ripiego in modo normale, come all'avvio. */
-        fprintf(stderr, "YASDE 2.5: cambio di telefono non riuscito, riparto in modo normale\n");
+        fprintf(stderr, "YASDE 2.5.1: cambio di telefono non riuscito, riparto in modo normale\n");
         nuovo = false;
         s = servizi_crea(c, NULL, false, &e);
     }
     if (s == NULL || c->win == NULL) {
         if (s != NULL)
             c->ops.servizi_libera(c->ops.utente, s);
-        fprintf(stderr, "YASDE 2.5: i servizi non si sono riavviati\n");
+        fprintf(stderr, "YASDE 2.5.1: i servizi non si sono riavviati\n");
         c->guasto = true;
         c->in_riavvio = false;
         c->modo_altro = false;
@@ -282,7 +282,7 @@ static void riavvia(PhCambio *c)
     svuota_coda();
     if (c->win == NULL) { /* sparita durante lo svuotamento */
         c->ops.servizi_libera(c->ops.utente, s);
-        fprintf(stderr, "YASDE 2.5: i servizi non si sono riavviati\n");
+        fprintf(stderr, "YASDE 2.5.1: i servizi non si sono riavviati\n");
         c->guasto = true;
         c->in_riavvio = false;
         if (c->ops.esci != NULL)

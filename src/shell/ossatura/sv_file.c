@@ -572,7 +572,7 @@ bool sv_file_teardown(SvSessione *s)
     while (s->annulli_in_corso > 0) {
         if (!g_cond_wait_until(&s->cv, &s->m, scade)) {
             if (s->annulli_in_corso > 0) {
-                fprintf(stderr, "YASDE 2.5: un annullamento di ricerca non e' finito in tempo alla chiusura\n");
+                fprintf(stderr, "YASDE 2.5.1: un annullamento di ricerca non e' finito in tempo alla chiusura\n");
                 pulito = false;
             }
             break;

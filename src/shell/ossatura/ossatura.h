@@ -9,7 +9,7 @@
 #include "logica.h"
 #include "shell/shell.h"
 
-/* Il programma YASDE 2.5: applicazione GTK a istanza unica, finestra
+/* Il programma YASDE 2.5.1: applicazione GTK a istanza unica, finestra
  * principale F-01, servizi veri, pezzi installati. Torna il codice d'uscita. */
 int ph_ossatura_esegui(int argc, char **argv);
 

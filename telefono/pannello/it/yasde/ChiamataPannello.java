@@ -4,12 +4,15 @@ package it.yasde;
  * Decide che cosa fa il pannello per le chiamate (PURA: nessuna API di Android, si prova su JVM).
  * Stato della chiamata come TelephonyManager.getCallState(): 0 libera, 1 squilla, 2 in conversazione.
  *
- * Regola (docs/protocollo.md 2.9): una chiamata che comincia SENZA squillo (0 -> 2) mentre il pannello e'
- * spento da noi e' «fatta da YASDE»: il pannello non si riaccende e lo spegnimento chiesto dal PC non e'
- * rifiutato. Ogni chiamata che squilla (1), o che comincia a pannello acceso, e' «protetta»: il pannello si
- * accende e, finche' dura (anche dopo la risposta), lo spegnimento e' rifiutato. Uno squillo durante una
- * chiamata fatta da YASDE la rende protetta. Un squillo piu' corto del periodo di controllo non si vede:
- * vale come chiamata fatta da YASDE.
+ * Regola (docs/protocollo.md 2.9): mentre la chiamata SQUILLA (1) il pannello si accende e lo spegnimento chiesto
+ * dal PC e' rifiutato. In conversazione (2) lo spegnimento e' SEMPRE ammesso, qualunque sia l'origine della
+ * chiamata; quando e' riuscito davvero (spegnimentoRiuscito) la chiamata vale come «fatta da YASDE»: la regola a
+ * livello non riaccende piu' il pannello e alla fine, con il pannello rimasto spento, non parte alcun evento.
+ * Una chiamata che comincia SENZA squillo (0 -> 2) mentre il pannello e' spento da noi e' gia' «fatta da YASDE».
+ * Una chiamata in conversazione a pannello acceso (anche cominciata cosi') e' «protetta»: se il pannello e' spento
+ * si riaccende, finche' non lo spegniamo noi. Uno squillo durante la conversazione (2 -> 1) la rende di nuovo
+ * protetta (si riaccende); dopo la risposta (1 -> 2) lo spegnimento e' di nuovo ammesso. Uno squillo piu' corto
+ * del periodo di controllo non si vede: vale come chiamata fatta da YASDE.
  *
  * Non e' thread-safe: chi la usa la chiama sotto il proprio lock.
  */
@@ -60,9 +63,17 @@ final class ChiamataPannello {
         return NIENTE;
     }
 
-    /** Lo spegnimento chiesto dal PC e' ammesso? Si chiede DOPO aver dato alla macchina lo stato letto ora. */
+    /** Lo spegnimento chiesto dal PC e' ammesso (non sta squillando)? Si chiede DOPO aver dato alla macchina lo stato letto ora. */
     boolean spegnereAmmesso() {
-        return !protetta();
+        return precedente != 1;
+    }
+
+    /**
+     * Il pannello e' stato spento davvero (dopo ogni passo riuscito): una chiamata in conversazione diventa
+     * «fatta da YASDE». Se lo spegnimento fallisce NON si chiama: la macchina non cambia.
+     */
+    void spegnimentoRiuscito() {
+        if (precedente == 2) daYasde = true;
     }
 
     private boolean protetta() {

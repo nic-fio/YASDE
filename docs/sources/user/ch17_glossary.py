@@ -13,7 +13,7 @@ S1 = p("Words used in this manual.", lead=True) + dl([
     ("Developer options", "A hidden section of the phone's Settings that you unlock by tapping Build number seven times."),
     ("Guardian", "A small helper on the phone that puts things back if YASDE or the connection dies."),
     ("Hover", "The mouse pointer passing over something without a button pressed. Apps on the phone receive it as a mouse that moves; it does not count as input from the PC for the “in hand” rule."),
-    ("In hand", "The state of the phone when you touch it, unlock it or answer an incoming call: its screen is on and YASDE does not turn it off until you work from the PC again."),
+    ("In hand", "The state of the phone when you touch it, unlock it or when it rings: its screen is on and YASDE does not turn it off until you work from the PC again."),
     ("Launcher", "The grid with all the apps of the phone."),
     ("Mirror", "The window titled Phone screen that shows the real screen of the phone."),
     ("Open-Meteo", "The free weather service used by the Weather widget."),

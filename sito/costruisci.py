@@ -94,8 +94,11 @@ def versione():
     m = re.search(r"^project\([^)]*version:\s*'([^']+)'", f.read_text(encoding="utf-8"), re.M | re.S)
     if not m:
         fine("versione non trovata in " + str(f))
-    # meson dice per esempio 2.5.0; il prodotto e i nomi dei file usano «2.5»
-    return ".".join(m.group(1).split(".")[:2])
+    # meson dice per esempio 2.5.0: il prodotto e i nomi dei file usano «2.5»; con una correzione (2.5.1) la versione resta intera
+    parti = m.group(1).split(".")
+    if len(parti) == 3 and parti[2] == "0":
+        parti = parti[:2]
+    return ".".join(parti)
 
 
 def data_uri(nome):

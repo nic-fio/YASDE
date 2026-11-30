@@ -43,7 +43,7 @@ public final class ProvaChiamata {
         controlla(!c.spegnereAmmesso(), "2 spegnere rifiutato mentre squilla");
         e = c.aggiorna(2, false);
         controlla(esito(e, false, false, false, false), "2 risposta a pannello acceso: nessun nuovo accendi");
-        controlla(!c.spegnereAmmesso(), "2 spegnere rifiutato anche dopo la risposta");
+        controlla(c.spegnereAmmesso(), "2 dopo la risposta lo spegnimento e' di nuovo ammesso");
         e = c.aggiorna(0, false);
         controlla(esito(e, false, false, true, true), "2 fine: evento motivo 3 (" + descrivi(e) + ")");
 
@@ -60,7 +60,9 @@ public final class ProvaChiamata {
         controlla(esito(e, true, true, false, false), "3 squillo durante chiamata di YASDE: riaccende (" + descrivi(e) + ")");
         controlla(!c.spegnereAmmesso(), "3 spegnere rifiutato");
         e = c.aggiorna(2, false);
-        controlla(esito(e, false, false, false, false) && !c.spegnereAmmesso(), "3 risposta: resta protetta, spegnere rifiutato");
+        controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "3 risposta: spegnere di nuovo ammesso");
+        e = c.aggiorna(2, true);
+        controlla(esito(e, true, false, false, false), "3 ma finche' non e' spento da noi la chiamata e' protetta: pannello trovato spento, riaccende");
         e = c.aggiorna(0, false);
         controlla(esito(e, false, false, true, true), "3 fine: evento di fine");
 
@@ -68,7 +70,7 @@ public final class ProvaChiamata {
         c = new ChiamataPannello();
         e = c.aggiorna(2, false);
         controlla(esito(e, false, true, false, false), "4 inizio a pannello acceso: protetta (in mano) (" + descrivi(e) + ")");
-        controlla(!c.spegnereAmmesso(), "4 spegnere rifiutato");
+        controlla(c.spegnereAmmesso(), "4 in conversazione spegnere ammesso");
         e = c.aggiorna(0, false);
         controlla(esito(e, false, false, true, true), "4 fine: evento di fine");
 
@@ -102,7 +104,7 @@ public final class ProvaChiamata {
         // 7. spegni() vede la chiamata prima del controllo
         c = new ChiamataPannello();
         e = spegni(c, 2);
-        controlla(esito(e, false, true, false, false) && !c.spegnereAmmesso(), "7 chiamata cominciata a pannello acceso e vista solo da spegni(): rifiutato, in mano");
+        controlla(esito(e, false, true, false, false) && c.spegnereAmmesso(), "7 chiamata cominciata a pannello acceso e vista solo da spegni(): in mano, spegnere ammesso");
         c = new ChiamataPannello();
         e = spegni(c, 1);
         controlla(esito(e, false, true, false, false) && !c.spegnereAmmesso(), "7 squillo visto solo da spegni(): rifiutato");
@@ -148,6 +150,70 @@ public final class ProvaChiamata {
         c.aggiorna(2, true);
         e = c.aggiorna(2, true);
         controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "9 dopo una lettura saltata la chiamata di YASDE e' ancora tale");
+
+        // 10. regola nuova (PIANO 15): in conversazione lo spegnimento e' sempre ammesso
+        // 10a. in arrivo 0 -> 1 -> 2, poi spegnimento riuscito
+        c = new ChiamataPannello();
+        e = c.aggiorna(1, false);
+        controlla(esito(e, false, true, false, false) && !c.spegnereAmmesso(), "10a squilla a pannello acceso: spegnere rifiutato");
+        e = spegni(c, 1);
+        controlla(!c.spegnereAmmesso(), "10a durante lo squillo spegni() rifiuta sempre");
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "10a risposta: spegnimento ammesso");
+        e = spegni(c, 2);
+        controlla(c.spegnereAmmesso(), "10a spegni() in conversazione: ammesso (" + descrivi(e) + ")");
+        c.spegnimentoRiuscito();
+        e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false), "10a spento riuscito: nessun riaccendi (1a lettura)");
+        e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false), "10a spento riuscito: nessun riaccendi (2a lettura)");
+        e = c.aggiorna(0, true);
+        controlla(esito(e, false, false, true, false), "10a fine con pannello rimasto spento: nessun evento (" + descrivi(e) + ")");
+        // 10b. chiamata cominciata a pannello acceso (0 -> 2, spento=false), poi spegnimento
+        c = new ChiamataPannello();
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, true, false, false) && c.spegnereAmmesso(), "10b inizio a pannello acceso: spegnere ammesso");
+        c.spegnimentoRiuscito();
+        e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false), "10b dopo lo spegnimento riuscito: nessun riaccendi");
+        e = c.aggiorna(0, true);
+        controlla(esito(e, false, false, true, false), "10b fine senza evento");
+        // 10c. squillo durante la conversazione (2 -> 1) poi risposta (1 -> 2)
+        c = new ChiamataPannello();
+        c.aggiorna(2, false);
+        c.spegnimentoRiuscito();
+        e = c.aggiorna(1, true);
+        controlla(esito(e, true, true, false, false) && !c.spegnereAmmesso(), "10c squillo durante la conversazione: riaccende e rifiuta (" + descrivi(e) + ")");
+        e = spegni(c, 1);
+        controlla(!c.spegnereAmmesso(), "10c spegni() durante lo squillo: rifiutato");
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, false, false, false) && c.spegnereAmmesso(), "10c risposta: di nuovo ammesso");
+        e = c.aggiorna(2, true);
+        controlla(e.riaccendi, "10c protetta di nuovo: se il pannello risulta spento senza il nostro spegnimento, riaccende");
+        c.spegnimentoRiuscito();
+        e = c.aggiorna(2, true);
+        controlla(esito(e, false, false, false, false), "10c dopo il nuovo spegnimento riuscito: nessun riaccendi");
+        // 10d. spegnimento NON riuscito (spegnimentoRiuscito non chiamato): resta protetta
+        c = new ChiamataPannello();
+        c.aggiorna(1, false);
+        c.aggiorna(2, false);
+        controlla(c.spegnereAmmesso(), "10d in conversazione ammesso (il tentativo poi fallisce)");
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, false, false, false), "10d tentativo fallito: pannello acceso, nessun effetto");
+        e = c.aggiorna(2, true);
+        controlla(e.riaccendi, "10d tentativo fallito: se il pannello risultasse spento, riaccende");
+        e = c.aggiorna(0, false);
+        controlla(esito(e, false, false, true, true), "10d fine: evento di fine");
+        // 10e. spegnimentoRiuscito fuori conversazione non cambia nulla
+        c = new ChiamataPannello();
+        c.spegnimentoRiuscito();
+        e = c.aggiorna(1, true);
+        controlla(esito(e, true, true, false, false), "10e spegnimentoRiuscito a chiamata libera: nessun effetto, uno squillo riaccende");
+        c.spegnimentoRiuscito();
+        e = c.aggiorna(2, false);
+        controlla(esito(e, false, false, false, false), "10e spegnimentoRiuscito durante lo squillo: nessun effetto");
+        e = c.aggiorna(2, true);
+        controlla(e.riaccendi, "10e la chiamata e' ancora protetta");
 
         if (falliti > 0) {
             System.out.println(falliti + " prove FALLITE");
