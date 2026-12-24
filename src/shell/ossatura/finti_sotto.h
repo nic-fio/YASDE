@@ -17,6 +17,17 @@ typedef struct {
     atomic_int presti, presti_totali, riconnetti;
     atomic_int ricerche_avviate, ricerche_annullate;
     atomic_int appunti_aperti, appunti_chiusi, ascolti_tolti;
+    atomic_bool appunti_canale;            /* il canale degli appunti e' aperto */
+    atomic_bool appunti_gate, appunti_in_apertura; /* ph_dati_appunti_apri aspetta / e' ferma li' */
+    atomic_bool appunti_rifiuta;           /* ph_dati_appunti_apri fallisce */
+    atomic_int appunti_tentativi;          /* ph_dati_appunti_apri chiamate, riuscite e no */
+    PhDatiAvvisoAppunti appunti_avviso;    /* l'avviso dato all'apertura */
+    void *appunti_utente;
+    atomic_int appunti_imposta_n;          /* ph_dati_appunti_imposta riuscite */
+    atomic_bool appunti_imposta_gate;      /* la PROSSIMA ph_dati_appunti_imposta si ferma... */
+    atomic_bool appunti_imposta_ferma;     /* ...ed e' ferma li'... */
+    atomic_bool appunti_imposta_avanti;    /* ...finche' questo non diventa vero */
+    char appunti_storia[256];              /* "testo;testo;" nell'ordine di arrivo (finti_appunti_storia) */
     atomic_int video_aperti, video_chiusi;
     atomic_int apri_dens, ridim_dens, ridim_n; /* ultima densita' di apertura e di ridimensionamento */
     atomic_bool ridim_rifiuta;   /* ph_video_ridimensiona fallisce */
@@ -100,6 +111,9 @@ typedef struct {
 } FintiSotto;
 
 extern FintiSotto finti;
+
+/* Copia in out cio' che e' arrivato al «telefono» con ph_dati_appunti_imposta. */
+void finti_appunti_storia(char *out, size_t cap);
 
 /* Apre il cancello di ph_dati_controlli (prova delle corse). */
 void finti_apri_cancello(void);

@@ -140,5 +140,9 @@ void ph_ossatura_chiudi(GtkWindow *win, PhShell *sh, PhOssaturaLiberaServizi lib
 /* Allinea gli appunti del PC (GdkClipboard) con quelli del telefono (4.11,
  * appunti.c). Si libera con la radice. */
 void ph_appunti_installa(PhShell *sh);
+/* Solo per le prove: chi ha messo il contenuto (gdk_clipboard_is_local; una prova non sa fare
+ * una copia «di un altro programma») e le letture degli appunti ancora in corso. */
+extern gboolean (*ph_appunti_prova_locale)(GdkClipboard *cb);
+extern unsigned ph_appunti_prova_letture;
 
 #endif

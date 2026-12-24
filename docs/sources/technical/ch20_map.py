@@ -99,7 +99,7 @@ GRUPPI = [
         ("finti_sotto.c", "Fake lower pieces that sleep like the network"), ("finti_sotto.h", "Contract of those fakes"), ("prova_ossatura.c", T + " of the skeleton's logic"),
         ("prova_servizi_veri.c", T + " of the real services over fakes"), ("prova_sfondo_attesa_veri.c", T + " of the wallpaper of a theme that waits for a profile"), ("prova_sondaggi_veri.c", T + " of those readings over fake lower pieces, no phone"), ("prova_meteo_veri.c", T + " of the real weather side"),
         ("prova_decodifica_avviso.c", T + " of the on-screen warning about CPU video decoding"),
-        ("prova_cambio.c", T + " of the switch of phone, with a screen and fake services"), ("prova_telefoni_veri.c", T + " of the real services for the phone menu, over fakes")]),
+        ("prova_cambio.c", T + " of the switch of phone, with a screen and fake services"), ("prova_telefoni_veri.c", T + " of the real services for the phone menu, over fakes"), ("prova_appunti.c", T + " of the clipboard link, with a screen and a recording backend"), ("prova_appunti_veri.c", T + " of the clipboard from the shell to the phone with the real services, over fakes")]),
     grp("Shell: video surface", "src/shell/superficie", [
         ("superficie.c", "The widget: reader thread, textures, blur, protected screen"), ("logica.c", "Frame swap, rhythm, format maps, exact rectangle"), ("logica.h", "Contract of that logic"),
         ("demo.c", "Demo with three surfaces"), ("prova_superficie.c", T + " of the surface's logic")]),

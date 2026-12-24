@@ -116,3 +116,17 @@ endif
 test('shell-ossatura-cambio', executable('prova_cambio', 'prova_cambio.c', c_args: ossatura_args,
   include_directories: shell_presenti_inc, dependencies: [shell_ossatura_dep, shell_finto_dep]),
   env: shell_ambiente_schermo, suite: 'shell', timeout: 120)
+
+# Appunti (appunti.c) con schermo, sopra servizi che registrano soltanto (saltata se manca broadway).
+test('shell-ossatura-appunti', executable('prova_appunti', 'prova_appunti.c', c_args: ossatura_args,
+  include_directories: shell_presenti_inc, dependencies: shell_ossatura_dep),
+  env: shell_ambiente_schermo, suite: 'shell', timeout: 60)
+
+# Appunti dalla shell al telefono con i servizi veri (stessi pezzi sotto finti), con schermo.
+if ossatura_veri
+  test('shell-ossatura-appunti-veri', executable('prova_appunti_veri',
+    ['prova_appunti_veri.c', 'finti_sotto.c', 'appunti.c', 'servizi_veri.c', 'sv_dati.c', 'sv_file.c', 'sv_tr.c',
+     'sv_flussi.c', 'sv_audio.c', 'sv_extra.c', 'sv_abbina.c', 'sv_meteo.c', 'sv_sondaggi.c', 'logica.c'],
+    c_args: ossatura_args, include_directories: [inc, shell_presenti_inc],
+    dependencies: [shell_comune_dep]), env: shell_ambiente_schermo, suite: 'shell', timeout: 120)
+endif

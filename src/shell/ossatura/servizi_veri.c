@@ -2,6 +2,7 @@
  * sessioni, profilo e preferenze, pool di lavoro, chiusura. Il modello e'
  * descritto in sv_interno.h. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "sv_interno.h"
@@ -25,6 +26,8 @@ void sv_rif_lascia(Sv *sv)
     g_mutex_clear(&sv->tema_m);
     g_mutex_clear(&sv->ctl_m);
     g_mutex_clear(&sv->abb_m);
+    g_mutex_clear(&sv->appunti_m);
+    free(sv->appunti_prossimo);
     sv_meteo_libera(sv);
     sv_sond_libera(sv);
     g_async_queue_unref(sv->coda);
@@ -155,6 +158,7 @@ static void col_in_perdita(void *utente)
     atomic_store(&sv->sess_id, 0);
     sv_sond_sveglia(sv);
     g_mutex_unlock(&sv->m);
+    ph_servizi_pubblica_appunti_pronti(sv->serv, false); /* gia' qui, prima dello stato «perso» */
     sv_manager_invia(sv, SV_MG_PERDITA);
 }
 
@@ -697,6 +701,7 @@ PhServizi *ph_ossatura_servizi_veri_per(const PhCfgPreferenze *pref, bool pref_s
     atomic_init(&sv->trova_attivo, false);
     atomic_init(&sv->telefoni_noti, 0);
     g_mutex_init(&sv->abb_m);
+    g_mutex_init(&sv->appunti_m);
     atomic_init(&sv->pannello_spegnimento, 0);
     atomic_init(&sv->pannello_non_prima_us, 0);
     atomic_init(&sv->cache_n, 0);

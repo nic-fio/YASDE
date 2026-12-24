@@ -194,6 +194,7 @@ static void pubblica_collegamento(PhFinto *f)
     c.telefoni_noti = f->noti;
     c.telefoni_trovati = f->trovati;
     ph_servizi_pubblica_collegamento(f->s, &c);
+    ph_servizi_pubblica_appunti_pronti(f->s, c.ha_telefono); /* il canale finto e' subito aperto */
     pubblica_nuovi(f); /* senza sessione i tre widget nuovi diventano «non disponibili» */
 }
 

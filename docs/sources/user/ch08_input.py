@@ -43,6 +43,7 @@ S2 = p("The window that has the focus receives the keys, as on a PC: click in it
 
 S3 = p("The PC and the phone share their clipboard, for text only.", lead=True) + ul([
     "Copy text on the PC and paste it in an app, or the reverse: the text travels by itself, with no extra step.",
+    "Text copied on the PC while no phone is connected, or while the connection is still starting, is delivered as soon as the clipboard link is ready (only the latest copy). It is dropped if a newer text comes from the phone, or if the PC clipboard changes to something that is not shared.",
     "Pictures and files are not shared this way (use " + rif("Sending files to the phone") + ").",
     "Texts longer than 200,000 bytes are ignored.",
     "A copy that a password manager marks as sensitive never passes between the two, in either direction.",

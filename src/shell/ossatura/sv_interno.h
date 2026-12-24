@@ -161,6 +161,13 @@ struct Sv {
      * non si scrive li', si mette in attesa; l'ultimo arrivo svuota l'attesa. */
     unsigned profili_in_arrivo;
 
+    /* Appunti verso il telefono (appunti_m). Un solo lavoro alla volta manda, e prende sempre
+     * l'ultimo testo: cosi' il vecchio non supera il nuovo. */
+    GMutex appunti_m;
+    bool appunti_caduto;    /* il lettore del canale aperto per ultimo e' finito da solo */
+    char *appunti_prossimo; /* testo da mandare (NULL = nessuno) */
+    bool appunti_in_invio;  /* il lavoro che manda e' in coda o in corso */
+
     /* Thread di lavoro. Ogni pool ha un ruolo (sv_core.c, sv_lavoro). */
     GThreadPool *p_lavori;     /* cartelle, ricerche, miniature, ... (piu' thread) */
     GThreadPool *p_stato;      /* app, notifiche, pannello (uno: in ordine) */

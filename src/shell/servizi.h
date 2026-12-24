@@ -217,6 +217,8 @@ typedef enum {
     PH_SRV_EV_CHIAMATE,         /* chiamate recenti cambiate (27 nov, PIANO.md 9) */
     PH_SRV_EV_RETE,             /* Wi-Fi e rete mobile cambiati (27 nov) */
     PH_SRV_EV_MEDIA,            /* brano in riproduzione cambiato (27 nov) */
+    PH_SRV_EV_CANALE_APPUNTI,   /* il canale degli appunti e' diventato pronto o non pronto:
+                                   si rilegge con ph_srv_appunti_pronti */
     PH_SRV_EV_NUMERO
 } PhSrvEvento;
 
@@ -233,6 +235,14 @@ void ph_srv_pannello(PhServizi *s, bool acceso); /* pannello fisico (5.7) */
 void ph_srv_imposta_volume(PhServizi *s, int volume); /* 0-100, guadagno lato PC */
 void ph_srv_imposta_muto(PhServizi *s, bool muto);    /* non ferma la cattura (5.8) */
 void ph_srv_appunti_imposta(PhServizi *s, const char *testo); /* appunti PC -> telefono (4.11) */
+/* true se il canale degli appunti verso il telefono e' aperto (thread GTK). Il collegamento e'
+ * «riuscito» (PH_SRV_COLLEGATO) prima che il canale lo sia: ph_srv_appunti_imposta chiamata con
+ * false si perde, quindi chi ha un testo da consegnare aspetta PH_SRV_EV_CANALE_APPUNTI. E' il solo
+ * dato che conta per consegnare: torna false quando si pubblica uno stato diverso da COLLEGATO e
+ * BLOCCATO. Con true il testo puo' ancora perdersi, senza che
+ * nessuno lo dica, se la scrittura fallisce perche' il canale sta cadendo proprio in quel momento.
+ * Di due chiamate ravvicinate la vecchia non supera mai la nuova (puo' essere saltata). */
+bool ph_srv_appunti_pronti(PhServizi *s);
 
 /* ---- Richieste con risposta (telefono) -------------------------------- */
 typedef enum {

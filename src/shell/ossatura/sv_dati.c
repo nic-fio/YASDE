@@ -277,28 +277,66 @@ void sv_icona_chiedi(void *b, const char *pacchetto, int lato)
 static void appunti_avviso(const char *testo, size_t n, void *utente)
 {
     Sv *sv = utente;
-    if (testo != NULL && n > 0) /* testo NULL = il lettore e' finito */
+    if (testo == NULL) { /* il lettore e' finito da solo: il canale non vale piu' */
+        g_mutex_lock(&sv->appunti_m);
+        sv->appunti_caduto = true;
+        ph_servizi_pubblica_appunti_pronti(sv->serv, false);
+        g_mutex_unlock(&sv->appunti_m);
+    } else if (n > 0) {
         ph_servizi_pubblica_appunti(sv->serv, testo);
+    }
 }
 
+/* Il canale si e' aperto: si dice alla shell, se intanto non e' caduto. Sotto il lucchetto della
+ * sessione: una in_perdita la marca solo prima o dopo, quindi un «pronto» vecchio non puo'
+ * arrivare alla shell dopo la caduta. (Pubblicare non aspetta e non richiama nessuno.) */
+static void appunti_pronti(Sv *sv, SvSessione *s)
+{
+    g_mutex_lock(&sv->appunti_m);
+    g_mutex_lock(&s->m);
+    if (s->attiva && !sv->appunti_caduto)
+        ph_servizi_pubblica_appunti_pronti(sv->serv, true);
+    g_mutex_unlock(&s->m);
+    g_mutex_unlock(&sv->appunti_m);
+}
+
+/* Il solo mittente: manda finche' c'e' un testo, sempre l'ultimo, senza lucchetti presi durante
+ * la scrittura. */
 static void appunti_lavoro(Sv *sv, void *dati)
 {
-    char *testo = dati;
-    SvSessione *s = sv_sessione_usa(sv);
-    if (s != NULL) {
-        PhErrore e = {{0}};
-        (void)ph_dati_appunti_imposta(s->d, testo, &e);
-        sv_sessione_lascia(s);
+    (void)dati;
+    for (;;) {
+        g_mutex_lock(&sv->appunti_m);
+        char *testo = g_steal_pointer(&sv->appunti_prossimo);
+        if (testo == NULL)
+            sv->appunti_in_invio = false;
+        g_mutex_unlock(&sv->appunti_m);
+        if (testo == NULL)
+            return;
+        SvSessione *s = sv_sessione_usa(sv);
+        if (s != NULL) {
+            PhErrore e = {{0}};
+            (void)ph_dati_appunti_imposta(s->d, testo, &e);
+            sv_sessione_lascia(s);
+        }
+        free(testo);
     }
-    free(testo);
 }
 
 void sv_appunti_imposta(void *b, const char *testo)
 {
     Sv *sv = b;
     char *copia = strdup(testo);
-    if (copia != NULL)
-        sv_lavoro(sv, sv->p_lavori, appunti_lavoro, copia);
+    if (copia == NULL)
+        return;
+    g_mutex_lock(&sv->appunti_m);
+    free(sv->appunti_prossimo);
+    sv->appunti_prossimo = copia;
+    bool avvia = !sv->appunti_in_invio;
+    sv->appunti_in_invio = true;
+    g_mutex_unlock(&sv->appunti_m);
+    if (avvia)
+        sv_lavoro(sv, sv->p_lavori, appunti_lavoro, NULL);
 }
 
 /* ---- Sessione ----------------------------------------------------------------------------- */
@@ -320,8 +358,13 @@ void sv_dati_sessione_nuova(Sv *sv, SvSessione *s)
         if (spegni && atomic_exchange(&sv->pannello_spegnimento, 1) == 0)
             sv_lavoro(sv, sv->p_stato, spegni_lavoro, (void *)CAUSA_COLLEGAMENTO);
     }
-    if (ph_dati_appunti_apri(s->d, appunti_avviso, sv, &e) == 0)
+    g_mutex_lock(&sv->appunti_m);
+    sv->appunti_caduto = false; /* prima di aprire: il lettore nasce li' dentro */
+    g_mutex_unlock(&sv->appunti_m);
+    if (ph_dati_appunti_apri(s->d, appunti_avviso, sv, &e) == 0) {
         s->appunti_aperti = true;
+        appunti_pronti(sv, s);
+    }
     sv_lavoro(sv, sv->p_stato, app_lavoro, NULL);
     sv_ev_notifiche(sv);
     sv_controlli_sessione_nuova(sv, s);
@@ -336,6 +379,7 @@ void sv_dati_teardown(Sv *sv, SvSessione *s)
         s->ascolto_pannello = false;
     }
     if (s->appunti_aperti) {
+        ph_servizi_pubblica_appunti_pronti(sv->serv, false);
         ph_dati_appunti_chiudi(s->d);
         s->appunti_aperti = false;
     }

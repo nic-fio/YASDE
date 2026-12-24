@@ -123,6 +123,7 @@ S4 = p("Every piece reaches the phone, the audio, the transfers and the persiste
         [c("PH_SRV_EV_NOTIFICHE"), "Notifications changed"],
         [c("PH_SRV_EV_TRASFERIMENTI"), "Transfer queue changed"],
         [c("PH_SRV_EV_VOLUME") + ", " + c("PH_SRV_EV_APPUNTI"), "Volume; text arrived from the phone's clipboard"],
+        [c("PH_SRV_EV_CANALE_APPUNTI"), "The clipboard channel towards the phone became ready or not ready: re-read " + c("ph_srv_appunti_pronti")],
         [c("PH_SRV_EV_PROFILO"), "The profile of another phone was loaded: re-read it"],
         [c("PH_SRV_EV_CONTROLLI") + ", " + c("PH_SRV_EV_METEO"), "Quick switches; weather forecast"],
         [c("PH_SRV_EV_CHIAMATE") + ", " + c("PH_SRV_EV_RETE") + ", " + c("PH_SRV_EV_MEDIA"), "Recent calls; Wi-Fi and mobile network; the playing track"],

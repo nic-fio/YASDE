@@ -227,6 +227,10 @@ void ph_servizi_pubblica_trasferimenti(PhServizi *s, PhSrvTrasferimento *v, size
  * tetto; un PNG non valido si scarta). */
 void ph_servizi_pubblica_icona(PhServizi *s, const char *pacchetto, const void *png, size_t n);
 void ph_servizi_pubblica_appunti(PhServizi *s, const char *testo);
+/* Canale degli appunti aperto (true) o chiuso/caduto (false), vedi ph_srv_appunti_pronti. Vale
+ * anche se arriva prima dello stato COLLEGATO. Il true di una sessione si pubblica prima di
+ * qualunque stato successivo alla sua caduta: uno stato diverso da COLLEGATO e BLOCCATO lo azzera. */
+void ph_servizi_pubblica_appunti_pronti(PhServizi *s, bool pronti);
 /* Profilo di un telefono appena collegato (proprieta' passata) e preferenze
  * lette dal disco (copiate). */
 void ph_servizi_pubblica_profilo(PhServizi *s, PhCfgTelefono *profilo);

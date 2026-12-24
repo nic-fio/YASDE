@@ -34,6 +34,7 @@ struct PhServizi {
     PhAscoltatori asc;
 
     PhSrvCollegamento col;
+    bool appunti_pronti; /* canale degli appunti aperto (ph_srv_appunti_pronti) */
     PhSrvTelefono tel;
     PhSrvVolume vol;
     PhSrvApp *app;
@@ -256,6 +257,7 @@ typedef enum {
     PUB_TRASFERIMENTI,
     PUB_ICONA,
     PUB_APPUNTI,
+    PUB_APPUNTI_PRONTI,
     PUB_PROFILO,
     PUB_PREFERENZE,
     PUB_CONTROLLI,
@@ -303,6 +305,7 @@ static void pub_applica(void *p)
         if (!era_su && ora_su)
             s->notif_attesa_prima = true; /* la prossima fotografia e' la base */
         if (!ora_su) {
+            s->appunti_pronti = false;
             s->notif_pronte = false;
             s->notif_attesa_prima = false;
         }
@@ -364,6 +367,14 @@ static void pub_applica(void *p)
         break;
     case PUB_APPUNTI:
         emetti(s, PH_SRV_EV_APPUNTI, u->testo);
+        break;
+    case PUB_APPUNTI_PRONTI:
+        /* Lo stato del collegamento non c'entra: un «pronto» giunto prima di COLLEGATO varrebbe
+         * comunque per tutta la sessione, e scartarlo lo perderebbe. */
+        if (u->flag != s->appunti_pronti) {
+            s->appunti_pronti = u->flag;
+            emetti(s, PH_SRV_EV_CANALE_APPUNTI, NULL);
+        }
         break;
     case PUB_PROFILO:
         flush_profilo(s);
@@ -537,6 +548,13 @@ void ph_servizi_pubblica_appunti(PhServizi *s, const char *testo)
     pub_manda(u);
 }
 
+void ph_servizi_pubblica_appunti_pronti(PhServizi *s, bool pronti)
+{
+    Pub *u = pub_nuova(s, PUB_APPUNTI_PRONTI);
+    u->flag = pronti;
+    pub_manda(u);
+}
+
 void ph_servizi_pubblica_profilo(PhServizi *s, PhCfgTelefono *profilo)
 {
     if (profilo == NULL)
@@ -617,6 +635,7 @@ void ph_servizi_libera(PhServizi *s)
 
 /* ---- Letture ---------------------------------------------------------- */
 void ph_srv_collegamento(PhServizi *s, PhSrvCollegamento *out) { *out = s->col; }
+bool ph_srv_appunti_pronti(PhServizi *s) { return s->appunti_pronti; }
 void ph_srv_telefono(PhServizi *s, PhSrvTelefono *out) { *out = s->tel; }
 void ph_srv_volume(PhServizi *s, PhSrvVolume *out) { *out = s->vol; }
 

@@ -319,12 +319,31 @@ void ph_dati_cerca_annulla(PhDatiRicerca *r)
     free(r);
 }
 
+static GMutex storia_m;
+
+void finti_appunti_storia(char *out, size_t cap)
+{
+    g_mutex_lock(&storia_m);
+    g_strlcpy(out, finti.appunti_storia, cap);
+    g_mutex_unlock(&storia_m);
+}
+
 int ph_dati_appunti_apri(PhDati *d, PhDatiAvvisoAppunti avviso, void *utente, PhErrore *e)
 {
     (void)d;
-    (void)avviso;
-    (void)utente;
-    (void)e;
+    atomic_store(&finti.appunti_in_apertura, true);
+    gint64 scade = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND; /* nessuna attesa senza limite */
+    while (atomic_load(&finti.appunti_gate) && g_get_monotonic_time() < scade)
+        g_usleep(1000);
+    atomic_store(&finti.appunti_in_apertura, false);
+    /* Letto prima di contare il tentativo: chi aspetta il conto puo' cambiarlo subito dopo. */
+    bool rifiuta = atomic_load(&finti.appunti_rifiuta);
+    atomic_fetch_add(&finti.appunti_tentativi, 1);
+    if (rifiuta)
+        return ph_errore(e, "finto: canale appunti non aperto");
+    finti.appunti_avviso = avviso;
+    finti.appunti_utente = utente;
+    atomic_store(&finti.appunti_canale, true);
     atomic_fetch_add(&finti.appunti_aperti, 1);
     return 0;
 }
@@ -333,9 +352,21 @@ int ph_dati_appunti_imposta(PhDati *d, const char *testo, PhErrore *e)
 {
     tocca(d);
     (void)d;
-    (void)testo;
     (void)e;
     dormi_ms(RITARDO_MS);
+    if (!atomic_load(&finti.appunti_canale))
+        return -1; /* come il pezzo vero: canale non aperto */
+    if (atomic_exchange(&finti.appunti_imposta_gate, false)) {
+        atomic_store(&finti.appunti_imposta_ferma, true);
+        gint64 scade = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND; /* nessuna attesa senza limite */
+        while (!atomic_load(&finti.appunti_imposta_avanti) && g_get_monotonic_time() < scade)
+            g_usleep(1000);
+    }
+    g_mutex_lock(&storia_m);
+    g_strlcat(finti.appunti_storia, testo, sizeof finti.appunti_storia);
+    g_strlcat(finti.appunti_storia, ";", sizeof finti.appunti_storia);
+    g_mutex_unlock(&storia_m);
+    atomic_fetch_add(&finti.appunti_imposta_n, 1);
     return 0;
 }
 
@@ -351,6 +382,7 @@ int ph_dati_appunti_incolla(PhDati *d, uint32_t id, const char *testo, PhErrore 
 void ph_dati_appunti_chiudi(PhDati *d)
 {
     (void)d;
+    atomic_store(&finti.appunti_canale, false);
     atomic_fetch_add(&finti.appunti_chiusi, 1);
 }
 
