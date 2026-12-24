@@ -79,7 +79,7 @@ typedef struct {
 void ph_dsk_posto_widget_nuovo(int larghezza_area, int altezza_utile, const PhDskWidgetPos *esistenti,
                                size_t n, PhDskMisura nuovo, int *destra, int *alto);
 
-/* Widget predefiniti di un profilo nuovo (orologio, stato, notifiche: destra 16, alto 16 / 120 /
+/* Widget che le versioni precedenti mettevano in un profilo nuovo (orologio, stato, notifiche: destra 16, alto 16 / 120 /
  * 240, Medio, senza misure salvate): le posizioni sono pensate per le altezze vecchie e i widget si
  * toccano. Se `w` e' esattamente quel profilo, scrive in alti[0..2] le ordinate di partenza giuste
  * (16, poi sotto ogni widget con PH_DSK_DISTANZA_WIDGET px di respiro, secondo la misura vera) e

@@ -122,10 +122,8 @@
  * non e' stato ne' letto ne' messo da parte e il salvataggio lo distruggerebbe. Le funzioni *_da_testo non toccano il
  * disco: tornano -1 con la riga.
  * PREDEFINITI DEL TELEFONO. Al primo avvio (file assente o messo da parte) il
- * desktop ha tre widget (orologio, stato del telefono, notifiche recenti, medi,
- * a 16 px dal bordo destro e 16, 120, 240 px dall'alto, come nel mockup). Un
- * file valido ha sempre l'ultima parola: senza [[widget]] significa nessun
- * widget.
+ * desktop e' vuoto: nessun widget. Un file valido ha sempre l'ultima parola:
+ * conserva i widget che elenca, senza [[widget]] significa nessun widget.
  *
  * SCRITTURA SICURA. File temporaneo nella stessa cartella (permessi 0600),
  * fsync, rename sul definitivo, fsync della cartella: un'interruzione non lascia

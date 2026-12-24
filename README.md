@@ -1,6 +1,6 @@
 # YASDE
 
-**Yet Another Samsung Dex Emulator** — version 2.5.1. Site: <https://yasde.nicfio.it/>
+**Yet Another Samsung Dex Emulator** — version 2.5.2. Site: <https://yasde.nicfio.it/>
 
 YASDE is a Linux application, shipped as a single AppImage. Its one window is an emulated
 desktop: the apps of an Android 14+ phone run inside it as separate windows, with sound,
@@ -11,6 +11,10 @@ New in 2.5: themes. The look of YASDE (accent, borders, glow, glass and a wallpa
 in the menu with three lines: three themes come with YASDE (Default, Electric Blue, Electric
 Blue Dark) and you can add your own from a small text file with *Import theme…*. Also, the
 phone screen stays off during a call you start from YASDE.
+
+New in 2.5.2: text copied on the PC before the phone is connected, or while the connection is
+down, now reaches the phone's clipboard as soon as the phone is ready (before, it was lost). On
+the first start the desktop is empty: you add the widgets you want.
 
 New in 2.5.1: during a call you can turn the phone's screen off from the bar, whatever started the
 call. The only exception is while the phone is ringing: then the screen stays on. Touching the

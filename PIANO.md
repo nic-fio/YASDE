@@ -490,9 +490,14 @@ Nessuna modifica al PC né ai messaggi del protocollo: cambia solo la decisione 
 - Aperto: la frequenza minima a 120 Hz trovata sul telefono (scelta dell'utente o resto di YASDE? chiesto al committente); la prova potrebbe dire «non verificabile» invece di «FALLITA» in quel caso (osservazione del revisore, non fatta).
 - Ambiente: dopo il blackout del 30 nov sul server è bastato reinstallare `podman` e `loginctl enable-linger` per l'utente (senza, podman non trova `/run/user/<uid>` nelle sessioni ssh); `/media/YASDE` era intatta.
 
-## 16. Appunti dal PC al telefono (24 dic 2026, dopo la 2.5.1): fatto, da provare sul telefono
+## 16. Appunti dal PC al telefono (24 dic 2026): fatto, YASDE 2.5.2
 Difetto segnalato dal committente («non funziona più la clipboard dal PC a YASDE», come in 10.6). Trovato nel codice: una copia fatta sul PC prima che il telefono fosse collegato andava persa in silenzio ma risultava consegnata, quindi neppure ricopiarla la faceva partire. Che sia la causa del caso visto dal committente è probabile, non dimostrato (l'app non registra nulla sugli appunti).
 - Correzione: la copia resta in attesa nella shell (solo l'ultima) e parte quando i servizi dicono che il canale appunti è pronto (`PH_SRV_EV_CANALE_APPUNTI`, `ph_srv_appunti_pronti`); un solo mittente alla volta.
 - Resta com'era: lo stesso testo già consegnato non si rimanda, perché su Wayland il ritorno del focus è indistinguibile da una copia nuova. Limite noto: una scrittura che fallisce per una caduta in quell'istante si perde.
-- Revisore: approvato. `tutto` 102 su 102 con l'esito previsto, `veloce` compilato. Da fare: prova sul telefono vero, poi numero di versione e pubblicazione (li decide il committente).
+- Revisore: approvato. `tutto` 102 su 102 con l'esito previsto, `veloce` compilato. Provato dal committente sul suo telefono («la clip adesso sembra andare»).
 - L'ambiente sul server era di nuovo vuoto: ricreato il 24 dic 2026 con `strumenti/prepara-server.sh`.
+
+## 17. YASDE 2.5.2 (24 dic 2026)
+- Contenuto: appunti dal PC (§16) e desktop vuoto al primo avvio (decisione del committente: «al primo avvio di yasde il desktop dev'essere vuoto»): `ph_cfg_telefono_predefinito` non mette piu' widget; i profili gia' salvati restano come sono. Revisore: approvato.
+- Numero 2.5.2 e pubblicazione (release e sito) approvati dal committente. `tutto` 102 su 102 con l'esito previsto, `veloce`, `telefono` e pacchetto riusciti.
+- Aperto: Chrome del telefono «funziona male» il 24 dic, poi a posto dopo aver rifatto `~/.config/YASDE`; nel confronto fra le due cartelle nessuna impostazione lo spiega. Causa non trovata.

@@ -460,7 +460,8 @@ static void collegati(PhFinto *f, void *dati)
     finto_flussi_perso(f, false);
     if (primo) {
         /* Profilo del telefono finto: i predefiniti di config piu' le 4 icone
-         * del mockup (deskPos: msg, web, note, photo nella colonna 0). */
+         * del mockup (deskPos: msg, web, note, photo nella colonna 0) e i suoi tre
+         * widget (il desktop di un telefono vero nuovo e' vuoto). */
         PhCfgTelefono *p = ph_cfg_telefono_nuovo();
         if (p != NULL) {
             static const char *const icone_finte[] = {"it.finto.messaggi", "it.finto.browser", "it.finto.note",
@@ -474,6 +475,10 @@ static void collegati(PhFinto *f, void *dati)
                 p->icone[i].riga = (int)i;
             }
             p->n_icone = 4;
+            p->widget[0] = (PhCfgWidget){.tipo = PH_CFG_WIDGET_OROLOGIO, .destra = 16, .alto = 16, .dimensione = PH_CFG_WIDGET_MEDIO};
+            p->widget[1] = (PhCfgWidget){.tipo = PH_CFG_WIDGET_STATO, .destra = 16, .alto = 120, .dimensione = PH_CFG_WIDGET_MEDIO};
+            p->widget[2] = (PhCfgWidget){.tipo = PH_CFG_WIDGET_NOTIFICHE, .destra = 16, .alto = 240, .dimensione = PH_CFG_WIDGET_MEDIO};
+            p->n_widget = 3;
             /* Due app fissate sulla barra (richieste del committente, PIANO.md):
              * una che si apre spesso e una non aperta. */
             if (ph_cfg_telefono_fissa_app(p, f->o.app_note ? "com.whatsapp" : "it.finto.messaggi", NULL) != 0 ||

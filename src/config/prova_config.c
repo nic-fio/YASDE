@@ -481,22 +481,14 @@ static void prova_andata_ritorno(void)
               d->sfondo.colore_a == 0x1a625f && d->sfondo.direzione == PH_CFG_DIR_DIAGONALE &&
               d->sfondo.adattamento == PH_CFG_ADATT_RIEMPI && d->sfondo.colore_solido == 0x1f2430 && d->volume == 100 &&
               d->densita_app == 0 && d->n_icone == 0 && d->n_finestre == 0);
-    /* desktop del primo avvio: orologio, stato, notifiche, medi, a 16 px da destra */
-    CONTROLLA(d->n_widget == 3 && d->widget[0].tipo == PH_CFG_WIDGET_OROLOGIO && d->widget[1].tipo == PH_CFG_WIDGET_STATO &&
-              d->widget[2].tipo == PH_CFG_WIDGET_NOTIFICHE);
-    for (int i = 0; i < 3 && d->n_widget == 3; i++)
-        CONTROLLA(d->widget[i].destra == 16 && d->widget[i].dimensione == PH_CFG_WIDGET_MEDIO &&
-                  d->widget[i].alto == (i == 0 ? 16 : i == 1 ? 120 : 240));
-    /* un file vuoto da' i predefiniti */
-    /* un file valido ha l'ultima parola: vuoto = nessun widget, il resto predefinito */
-    CONTROLLA(leggi_tel("", 0, r, &e) == 0 && r->n_widget == 0);
-    r->n_widget = 3;
-    memcpy(r->widget, d->widget, sizeof r->widget);
-    CONTROLLA(e_predefinito(r));
-    /* e un file salvato senza widget resta senza */
-    d->n_widget = 0;
+    /* desktop del primo avvio: vuoto */
+    CONTROLLA(d->n_widget == 0);
+    /* un file vuoto e' valido e ha l'ultima parola: nessun widget, il resto predefinito */
+    CONTROLLA(leggi_tel("", 0, r, &e) == 0 && r->n_widget == 0 && e_predefinito(r));
+    /* salvato e riletto resta vuoto */
     ph_buffer_svuota(&b);
-    CONTROLLA(ph_cfg_telefono_in_testo(d, &b) == 0 && leggi_tel((char *)b.dati, b.lunghezza, r, &e) == 0 && r->n_widget == 0);
+    CONTROLLA(ph_cfg_telefono_in_testo(d, &b) == 0 && b.dati != NULL && strstr((const char *)b.dati, "[[widget]]") == NULL);
+    CONTROLLA(leggi_tel((char *)b.dati, b.lunghezza, r, &e) == 0 && r->n_widget == 0);
     ph_cfg_telefono_libera(d);
 
     /* preferenze */
@@ -882,10 +874,24 @@ static void prova_file(void)
     CONTROLLA(ph_cfg_preferenze_carica(&p, &e) == 0 && p.lingua == PH_CFG_LINGUA_AUTO); /* assente = predefiniti */
     PhCfgTelefoni *ts = malloc(sizeof *ts);
     CONTROLLA(ph_cfg_telefoni_carica(ts, &e) == 0 && ts->n == 0);
-    CONTROLLA(ph_cfg_telefono_carica("R5CT0000000", r, &e) == 0 && e_predefinito(r));
+    CONTROLLA(ph_cfg_telefono_carica("R5CT0000000", r, &e) == 0 && e_predefinito(r) && r->n_widget == 0);
     ph_cfg_cartella_config(dir, sizeof dir, &e);
     struct stat st;
     CONTROLLA(stat(dir, &st) < 0); /* leggere non crea nulla */
+
+    /* primo avvio salvato su disco: resta senza widget; uno aggiunto resta; tolto, non ne ricompare */
+    {
+        PhCfgTelefono *n = ph_cfg_telefono_nuovo();
+        for (size_t q = 0; q <= 2; q++) {
+            n->n_widget = q == 1 ? 1 : 0;
+            n->widget[0] = (PhCfgWidget){.tipo = PH_CFG_WIDGET_OROLOGIO, .destra = 16, .alto = 16, .dimensione = PH_CFG_WIDGET_MEDIO};
+            CONTROLLA(ph_cfg_telefono_salva("R5CT0000002", n, &e) == 0);
+            CONTROLLA(ph_cfg_telefono_carica("R5CT0000002", r, &e) == 0 && r->n_widget == n->n_widget);
+        }
+        ph_cfg_telefono_libera(n);
+        ph_cfg_percorso_telefono("R5CT0000002", percorso, sizeof percorso, &e);
+        CONTROLLA(unlink(percorso) == 0); /* i controlli sull'elenco della cartella non lo aspettano */
+    }
 
     /* salva e ricarica */
     CONTROLLA(ph_cfg_telefono_salva("R5CT0000000", t, &e) == 0);
@@ -933,7 +939,7 @@ static void prova_file(void)
     CONTROLLA(ph_cfg_scrivi_file(messo, "vecchio", 7, &e) == 0); /* un precedente da sostituire */
     CONTROLLA(ph_cfg_scrivi_file(percorso, rotto, strlen(rotto), &e) == 0);
     CONTROLLA(ph_cfg_telefono_carica("R5CT0000000", r, &e) == 1 && strstr(e.testo, "riga 3") != NULL &&
-              strstr(e.testo, "da parte") != NULL && e_predefinito(r));
+              strstr(e.testo, "da parte") != NULL && e_predefinito(r) && r->n_widget == 0);
     CONTROLLA(stat(percorso, &st) < 0);
     /* il precedente non e' stato schiacciato: la nuova copia e' ".illeggibile.1" */
     CONTROLLA(ph_cfg_leggi_file(messo, 1 << 20, &b, &e) == 0 && b.lunghezza == 7 && memcmp(b.dati, "vecchio", 7) == 0);
@@ -1471,9 +1477,6 @@ static void prova_stile_widget(void)
     PhErrore e = {{0}};
     PhCfgTelefono *t = ph_cfg_telefono_nuovo(), *r = ph_cfg_telefono_nuovo();
     PhBuffer b = PH_BUFFER_VUOTO;
-    /* i widget predefiniti hanno stile e opzione 0 */
-    for (size_t i = 0; i < t->n_widget; i++)
-        CONTROLLA(t->widget[i].stile == 0 && t->widget[i].opzione == 0);
     /* scrittura e rilettura, compresi gli estremi */
     t->n_widget = 3;
     /* valori diversi da 0 e diversi tra loro, su piu' widget */
@@ -1534,9 +1537,8 @@ static void prova_misure_widget(void)
     PhErrore e = {{0}};
     PhCfgTelefono *t = ph_cfg_telefono_nuovo(), *r = ph_cfg_telefono_nuovo();
     PhBuffer b = PH_BUFFER_VUOTO;
-    /* i predefiniti hanno 0/0 e non scrivono le chiavi */
-    for (size_t i = 0; i < t->n_widget; i++)
-        CONTROLLA(t->widget[i].larghezza == 0 && t->widget[i].altezza == 0);
+    /* senza misure libere (0/0) le chiavi non si scrivono */
+    t->n_widget = 3;
     CONTROLLA(ph_cfg_telefono_in_testo(t, &b) == 0);
     CONTROLLA(b.dati != NULL && strstr((const char *)b.dati, "larghezza") == NULL &&
               strstr((const char *)b.dati, "altezza") == NULL);

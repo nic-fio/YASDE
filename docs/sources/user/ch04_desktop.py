@@ -7,8 +7,8 @@ S1 = p("Once the phone is connected, the YASDE window is a desktop: a wallpaper,
        "the taskbar at the bottom. App windows open on top of it.", lead=True) + \
     shot("desktop-widgets.png", "«FIG» — A desktop with four icons, widgets and the taskbar") + ul([
         "The desktop is kept for each phone: wallpaper, icons and widgets are saved automatically and come back at the next start.",
-        "A new phone starts with a teal gradient wallpaper, no icons and three widgets on the right: " + ui("Clock")
-        + ", " + ui("Phone status") + " and " + ui("Recent notifications") + ".",
+        "A new phone starts with a teal gradient wallpaper and an empty desktop: no icons and no widgets. Add the widgets you want with "
+        + ui("Add widget…") + " (" + rif("Adding and arranging widgets") + ").",
         "The window can be made smaller or larger, down to 640 × 420, and put in full screen (" + rif("Keyboard") + ").",
     ])
 

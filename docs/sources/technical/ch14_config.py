@@ -60,9 +60,9 @@ S3 = p("The format is a subset of TOML written from scratch (" + c("src/config/t
         [c("[[compatibilita]]") + " " + c("app"), "apps with the " + ui("Compatibility") + " switch on, at most " + c("PH_CFG_MAX_COMPAT") + " (128)", "none"],
         [c("[[finestra]]") + " " + c("app") + ", " + c("x") + ", " + c("y") + ", " + c("larghezza") + ", " + c("altezza"), "remembered window rectangle (one per app, at most 64); x and y −32768..32767, sizes 1..16384", "none"],
     ], "«TAB» — The keys of the three configuration files") + \
-    p("<b>Defaults of a new phone.</b> With no file (or a file set aside) the desktop has three widgets, Clock, Phone status and Recent notifications, with no saved free size (so the size equivalent to medium), at 16 px from the right "
-      "edge and 16, 120 and 240 px from the top in the profile. On the screen, while the profile is exactly this one, the desktop shows them one under the other from 16 px with " + c("PH_DSK_DISTANZA_WIDGET") + " (12 px) between them, "
-      "according to their real heights (" + c("ph_dsk_predefiniti_alti") + "); the profile is rewritten only when the user moves or changes something. A valid file always has the last word: without any " + c("[[widget]]") + " there are no widgets.")
+    p("<b>Defaults of a new phone.</b> With no file (or a file set aside) the desktop is empty: no widgets. A valid file always has the last word: it keeps the widgets it lists, and without any " + c("[[widget]]") + " there are none. "
+      "Earlier versions gave a new phone three widgets (Clock, Phone status and Recent notifications, no saved free size, at 16 px from the right edge and 16, 120 and 240 px from the top). While a profile is still exactly that one, the desktop shows them "
+      "one under the other from 16 px with " + c("PH_DSK_DISTANZA_WIDGET") + " (12 px) between them, according to their real heights (" + c("ph_dsk_predefiniti_alti") + "); the profile is rewritten only when the user moves or changes something.")
 
 S_TEMA = p("Themes exist from version 2.5. They are the piece " + c("tema") + " of " + c("src/config/") + ": " + c("tema.h") + " is the contract (format, error rule, priority), " + c("tema.c") + " the reader, the list and the CSS writer, "
            + c("tema_colori.def") + " the table of colors, " + c("tema_fabbrica.c") + " the three included themes, " + c("tema_interno.h") + " what only the piece and its test use, " + c("prova_tema.c") + " the test. "

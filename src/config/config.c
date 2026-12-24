@@ -416,11 +416,7 @@ void ph_cfg_telefono_predefinito(PhCfgTelefono *t)
     t->sfondo.direzione = PH_CFG_DIR_DIAGONALE;
     t->sfondo.adattamento = PH_CFG_ADATT_RIEMPI;
     t->volume = 100; /* decisione del committente (24 nov 2026): si parte dal massimo */
-    /* Desktop del primo avvio, come nel mockup (5.2.3): tre widget medi. */
-    t->widget[0] = (PhCfgWidget){.tipo = PH_CFG_WIDGET_OROLOGIO, .destra = 16, .alto = 16, .dimensione = PH_CFG_WIDGET_MEDIO};
-    t->widget[1] = (PhCfgWidget){.tipo = PH_CFG_WIDGET_STATO, .destra = 16, .alto = 120, .dimensione = PH_CFG_WIDGET_MEDIO};
-    t->widget[2] = (PhCfgWidget){.tipo = PH_CFG_WIDGET_NOTIFICHE, .destra = 16, .alto = 240, .dimensione = PH_CFG_WIDGET_MEDIO};
-    t->n_widget = 3;
+    /* Desktop del primo avvio: vuoto, nessun widget (decisione del committente, 24 dic 2026). */
 }
 
 bool ph_cfg_telefono_in_compatibilita(const PhCfgTelefono *t, const char *app)

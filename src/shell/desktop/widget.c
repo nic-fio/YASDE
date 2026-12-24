@@ -647,7 +647,7 @@ void ph_dsk_widget_riposiziona(PhDesktop *d)
 
 /* Scrive nel profilo il posto con cui i widget sono mostrati ora. Serve prima di ogni modifica fatta
  * dall'utente (spostare, ridimensionare, aggiungere, togliere, cambiare stile): i widget
- * predefiniti di un profilo nuovo si mostrano piu' distanziati di come sono scritti
+ * predefiniti dei profili creati dalle versioni precedenti si mostrano piu' distanziati di come sono scritti
  * (ph_dsk_predefiniti_alti) e, cambiato il profilo, quella correzione a schermo non si
  * riconoscerebbe piu' e gli altri tornerebbero a toccarsi. Con i valori gia' uguali non cambia
  * nulla; il chiamante salva subito dopo. */
@@ -1328,7 +1328,7 @@ void ph_dsk_widget_ricostruisci(PhDesktop *d)
     g_ptr_array_set_size(d->widget, 0);
     PhCfgTelefono *p = ph_dsk_profilo(d);
     if (p != NULL) {
-        /* Profilo nuovo mai toccato: i tre predefiniti si mostrano a distanza giusta. */
+        /* Profilo di una versione precedente mai toccato: i suoi tre predefiniti si mostrano a distanza giusta. */
         int alti[3];
         bool distanzia = ph_dsk_predefiniti_alti(p->widget, p->n_widget, alti);
         for (size_t i = 0; i < p->n_widget && i < PH_CFG_MAX_WIDGET; i++) {

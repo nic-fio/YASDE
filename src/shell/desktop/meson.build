@@ -53,8 +53,8 @@ test('shell-desktop-componenti', demo_desktop, args: ['--prova', '6000', '--most
   'componenti@300,componenti-verifica@1500'],
   env: shell_ambiente_schermo, suite: 'shell', timeout: 60)
 
-# Widget predefiniti di un profilo nuovo: a 12 px l'uno dall'altro a schermo, profilo riscritto
-# solo alla prima modifica dell'utente.
+# Widget predefiniti delle versioni precedenti: a 12 px l'uno dall'altro a schermo, profilo riscritto
+# solo alla prima modifica dell'utente. Poi desktop vuoto: primo widget aggiunto, salvato e riletto.
 test('shell-desktop-predefiniti', demo_desktop, args: ['--prova', '6000', '--mostra',
   'predefiniti-attendi@10,predefiniti-verifica@1200'],
   env: shell_ambiente_schermo, suite: 'shell', timeout: 60)

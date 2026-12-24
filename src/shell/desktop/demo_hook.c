@@ -686,7 +686,40 @@ static void galleria_verifica(GtkWidget *radice)
     gtk_widget_add_tick_callback(radice, galleria_fotogramma, scadenza, NULL);
 }
 
-/* Widget predefiniti di un profilo nuovo: a schermo stanno a 12 px l'uno dall'altro, il profilo
+/* Il numero di widget che resta dopo aver scritto il profilo e averlo riletto. */
+static size_t predefiniti_riletti(const PhCfgTelefono *p)
+{
+    PhCfgTelefono *r = ph_cfg_telefono_nuovo();
+    PhBuffer b = PH_BUFFER_VUOTO;
+    PhErrore e = {{0}};
+    if (r == NULL || ph_cfg_telefono_in_testo(p, &b) != 0 ||
+        ph_cfg_telefono_da_testo((const char *)b.dati, b.lunghezza, r, &e) != 0)
+        g_error("predefiniti: profilo non scritto o non riletto");
+    size_t n = r->n_widget;
+    ph_buffer_libera(&b);
+    ph_cfg_telefono_libera(r);
+    return n;
+}
+
+/* Desktop vuoto (il primo avvio): niente a schermo, il primo widget va in alto a destra, resta dopo
+ * la rilettura e, tolto, non ne ricompare nessuno. */
+static void predefiniti_vuoto(PhDesktop *d, PhCfgTelefono *p)
+{
+    memset(p->widget, 0, sizeof p->widget);
+    p->n_widget = 0;
+    ph_dsk_widget_ricostruisci(d);
+    if (d->widget->len != 0 || predefiniti_riletti(p) != 0)
+        g_error("desktop vuoto: c'e' un widget");
+    ph_dsk_widget_aggiungi(d, PH_CFG_WIDGET_OROLOGIO);
+    if (p->n_widget != 1 || d->widget->len != 1 || p->widget[0].destra != 16 || p->widget[0].alto != 16 ||
+        predefiniti_riletti(p) != 1)
+        g_error("desktop vuoto: il primo widget aggiunto non e' al suo posto o non si salva");
+    ph_dsk_widget_rimuovi(d, ((const PhDskWidget *)g_ptr_array_index(d->widget, 0))->id);
+    if (p->n_widget != 0 || d->widget->len != 0 || predefiniti_riletti(p) != 0)
+        g_error("desktop vuoto: tolto l'ultimo widget ne resta uno");
+}
+
+/* Widget predefiniti delle versioni precedenti: a schermo stanno a 12 px l'uno dall'altro, il profilo
  * non viene riscritto finche' l'utente non cambia qualcosa; alla prima modifica (qui un cambio di
  * stile) i posti mostrati finiscono nel profilo, cosi' gli altri non tornano a toccarsi. */
 static bool predefiniti_verificati;
@@ -723,6 +756,7 @@ static void predefiniti_controlla(PhDesktop *d, PhCfgTelefono *p)
         if (i > 0 && w->alto != mostrati[i])
             g_error("predefiniti: dopo la modifica il widget %zu si e' spostato", i);
     }
+    predefiniti_vuoto(d, p);
     predefiniti_verificati = true;
     g_message("predefiniti: widget a %d px l'uno dall'altro, profilo riscritto solo alla modifica",
               PH_DSK_DISTANZA_WIDGET);
