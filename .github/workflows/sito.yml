@@ -23,7 +23,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - run: python3 -m pip install --break-system-packages pillow==11.1.0
+      # Python e Pillow fissati: la pagina generata qui esce identica a quella generata sul PC.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python3 -m pip install pillow==11.1.0
       - run: python3 sito/costruisci.py
       - name: Check that the release linked by the page is public
         run: |
