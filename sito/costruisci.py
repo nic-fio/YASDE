@@ -5,7 +5,7 @@ chiaro se manca un file di partenza.
 
 Variabili d'ambiente (tutte facoltative):
   YASDE_SITO_INDIRIZZO  indirizzo canonico del sito, con la barra finale (default: INDIRIZZO_PREDEFINITO; vuoto: nessun canonico)
-  YASDE_SITO_CONTATTO   email di contatto del progetto (default: CONTATTO_PREDEFINITO; vuoto: nessun contatto nella pagina)
+  YASDE_SITO_CONTATTO   pagina web di contatto del progetto (default: CONTATTO_PREDEFINITO; vuoto: nessun contatto nella pagina)
   YASDE_SITO_USCITA     cartella di uscita (default sito/pubblico): per le prove (vedi scegli_uscita per i limiti)
 """
 import base64
@@ -21,8 +21,8 @@ from pathlib import Path
 
 # Dati pubblici del progetto, decisi dal titolare: valgono se le variabili d'ambiente non ci sono. Per generare una
 # copia senza l'uno o senza l'altro basta impostare la variabile a vuoto (es. YASDE_SITO_CONTATTO= python3 ...).
-INDIRIZZO_PREDEFINITO = "https://yasde.nicfio.it/"
-CONTATTO_PREDEFINITO = "yasde@nicfio.it"
+INDIRIZZO_PREDEFINITO = "https://nic-fio.github.io/YASDE/"
+CONTATTO_PREDEFINITO = "https://github.com/nic-fio/YASDE/issues"
 
 SITO = Path(__file__).resolve().parent
 RADICE = SITO.parent
@@ -210,9 +210,9 @@ def compila(nome, valori):
     return testo
 
 
-# Indirizzo e contatto finiscono in href, mailto: e JSON: si accetta solo un formato semplice
-RE_INDIRIZZO = re.compile(r"^https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}/$")
-RE_CONTATTO = re.compile(r"^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$")
+# Indirizzo e contatto finiscono in href e JSON: si accetta solo un formato semplice
+RE_INDIRIZZO = re.compile(r"^https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}/(?:[A-Za-z0-9_-]+/)*$")
+RE_CONTATTO = re.compile(r"^https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}(?:/[A-Za-z0-9_-]+)*$")
 
 
 def variabile(nome, regola, esempio, predefinito):
@@ -245,8 +245,8 @@ def main():
         "URL_SORGENTI": "%s/YASDE-%s-sorgenti.tar" % (rilascio, v),
         "URL_SOMME": rilascio + "/SHA256SUMS",
         "URL_RELEASE": "%s/releases/tag/v%s" % (repo, v),
-        "INDIRIZZO": variabile("YASDE_SITO_INDIRIZZO", RE_INDIRIZZO, "https://<dominio>/", INDIRIZZO_PREDEFINITO),
-        "CONTATTO": variabile("YASDE_SITO_CONTATTO", RE_CONTATTO, "<nome>@<dominio>", CONTATTO_PREDEFINITO),
+        "INDIRIZZO": variabile("YASDE_SITO_INDIRIZZO", RE_INDIRIZZO, "https://<dominio>/<cartella>/", INDIRIZZO_PREDEFINITO),
+        "CONTATTO": variabile("YASDE_SITO_CONTATTO", RE_CONTATTO, "https://<dominio>/<pagina>", CONTATTO_PREDEFINITO),
         "LICENZA": html.escape(licenza.read_text(encoding="utf-8").strip()),
     }
     # Campo del JSON-LD preparato qui (i blocchi condizionali non si annidano): ha senso solo con l'indirizzo del sito

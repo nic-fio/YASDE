@@ -20,24 +20,18 @@ stanno dentro la pagina (data URI).
   pagina, in `docs.html` e nel riquadro dello stato. Si possono cambiare con `YASDE_SITO_INDIRIZZO` e
   `YASDE_SITO_CONTATTO`; per generare una copia senza l'uno o senza l'altro si imposta la variabile a vuoto, ad
   esempio `YASDE_SITO_CONTATTO= python3 sito/costruisci.py`. Il formato è convalidato (indirizzo `https://<dominio>/`,
-  email semplice).
+  pagina web di contatto `https://…`).
 - `YASDE_SITO_USCITA` cambia la cartella di uscita (per le prove): lo script svuota la cartella indicata, quindi la
   accetta solo se non esiste, è vuota o contiene il file vuoto `.uscita-sito-yasde` (contrassegno scritto dallo script in
   ogni cartella che genera, `sito/pubblico` compresa; non va pubblicato). Rifiuta sempre `/`, la home, la radice del
   progetto, cartelle dentro il progetto (salvo `sito/pubblico`), file e collegamenti simbolici, anche per il percorso
   predefinito.
 
-Non ancora deciso: il modo di pubblicazione.
-
 ## Pubblicare
 
-`YASDE_SITO_SERVER=<utente>@<server> sito/pubblica.sh` rigenera il sito e lo copia sul server web, al posto delle pagine
-che ci sono. Il server non si scrive nei file. Lo script non prepara il server: la prima volta vanno creati a mano la
-cartella `/srv/www/yasde.nicfio.it` (di proprietà dell'utente che pubblica) e, nella configurazione del server web, il
-blocco del sito uguale a quello degli altri (radice nella cartella, file statici); poi si ricarica il server web, che
-ottiene da solo il certificato. Servono anche il record DNS `yasde.nicfio.it` verso il server e l'alias email del contatto.
+Lo fa GitHub: a ogni push su `main` che cambia il sito, i manuali, la licenza o la versione, `.github/workflows/sito.yml`
+rigenera le pagine e le pubblica su GitHub Pages, `https://nic-fio.github.io/YASDE/`. Si può lanciare anche a mano (Actions → Website →
+Run workflow).
 
-I pulsanti di scaricamento portano alla release su GitHub: perché funzionino la release della versione deve essere
-pubblica (non in bozza).
-
-Serve una shell POSIX come shell di accesso dell'utente sul server.
+I pulsanti di scaricamento portano alla release su GitHub: se la release della versione non è ancora pubblica il workflow
+si ferma prima di pubblicare e resta online il sito di prima. Pubblicata la release, si rilancia a mano.

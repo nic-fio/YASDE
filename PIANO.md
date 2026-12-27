@@ -206,6 +206,7 @@ Regole fisse (quelle già in `CLAUDE.md` non si ripetono):
 - **Come è fatto**: sorgenti in `sito/`; `sito/costruisci.py` genera `sito/pubblico/` (non registrata in git); nessuna risorsa esterna. `sito/pubblica.sh` lo copia sul server web (server passato con `YASDE_SITO_SERVER`, mai scritto nei file).
 - **Server web**: cartella `/srv/www/yasde.nicfio.it` e blocco del sito nella configurazione del server web, preparati il 25 nov 2026; record DNS `yasde.nicfio.it` e alias email `yasde@nicfio.it` creati lo stesso giorno nel pannello del fornitore del dominio.
 - **Pubblicato il 25 nov 2026**: `https://yasde.nicfio.it/` risponde in HTTPS (certificato ottenuto dal server web), con le cinque pagine identiche a quelle generate dal repository; gli altri siti sullo stesso server verificati attivi dopo la modifica. La release 2.1 è stata pubblicata su GitHub lo stesso giorno, per ordine del committente («rendi disponibile sul sito e sul repo github l'appimage»), con AppImage, archivio dei sorgenti di terze parti e `SHA256SUMS`: i pulsanti di scaricamento del sito funzionano.
+- **Spostato su GitHub Pages il 27 dic 2026** (deciso dal committente: i siti dei progetti lasciano il suo server): `https://nic-fio.github.io/YASDE/`, pubblicato da `.github/workflows/sito.yml`; il contatto diventa `https://github.com/nic-fio/YASDE/issues`. Indirizzo, email, `sito/pubblica.sh` e server web descritti qui sopra non si usano più.
 
 ## 8. YASDE 2.2: widget nuovi (26–27 nov 2026) — FATTO e pubblicato
 

@@ -1,6 +1,6 @@
 # YASDE
 
-**Yet Another Samsung Dex Emulator** — version 2.5.2. Site: <https://yasde.nicfio.it/>
+**Yet Another Samsung Dex Emulator** — version 2.5.2. Site: <https://nic-fio.github.io/YASDE/>
 
 YASDE is a Linux application, shipped as a single AppImage. Its one window is an emulated
 desktop: the apps of an Android 14+ phone run inside it as separate windows, with sound,
@@ -75,4 +75,4 @@ the corresponding release of this repository.
 
 ## Contact
 
-Questions and reports: yasde@nicfio.it
+Questions and reports: <https://github.com/nic-fio/YASDE/issues>

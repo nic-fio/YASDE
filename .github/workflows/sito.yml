@@ -1,0 +1,37 @@
+# Rigenera e pubblica il sito (GitHub Pages) quando cambiano pagine, manuali, licenza o versione.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ["sito/**", "docs/*.html", "LICENSE", "meson.build", ".github/workflows/sito.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m pip install --break-system-packages pillow==11.1.0
+      - run: python3 sito/costruisci.py
+      - name: Check that the release linked by the page is public
+        run: |
+          urls=$(grep -oE 'https://github\.com/[^"]+/releases/download/[^"]+' sito/pubblico/index.html | sort -u)
+          [ -n "$urls" ]
+          for u in $urls; do curl -fsSIL --retry 3 -o /dev/null "$u"; done
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: sito/pubblico
+      - id: deployment
+        uses: actions/deploy-pages@v5
